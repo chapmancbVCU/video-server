@@ -3,6 +3,8 @@ import {
     CSRFInput,
     documentTitle,
     DisplayErrors,
+    route,
+    SubmitTag,
     Text,
     TextArea
 } from "@chappy/utils";
@@ -33,6 +35,10 @@ function Create({ errors, video }) {
                         inputAttrs={{className: 'form-control input-sm', rows: '5'}}
                         divAttrs={{ className: 'form-group mb-3' }}
                     />
+                    <div className="col-md-12 text-end">
+                        <a href={route('video.index')} className="btn btn-default">Videos</a>
+                        <SubmitTag label={"Submit"} inputAttrs={{className: 'btn btn-primary'}}/>
+                    </div>
                 </form>
             </div>
 

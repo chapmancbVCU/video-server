@@ -13,7 +13,7 @@ class Video extends Model {
     public const blackList = ['id', 'deleted'];
 
     // Fields you want fillable by a form
-    // public const whiteList = ['field_one', 'field_two'];
+    public const whiteList = ['title', 'description'];
     
     // Set to name of database table.
     protected static string $_table = 'video';
@@ -88,7 +88,7 @@ class Video extends Model {
         $seconds = (int) round($duration);
         return gmdate($seconds >= 3600 ? 'H:i:s' : 'i:s', $seconds);
     }
-    
+
     /**
      * Getter function for $allowedFileTypes array
      *
