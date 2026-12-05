@@ -1,7 +1,7 @@
 import { route } from "@chappy/utils";
 import React from "react";
-function Index() {
-
+function Index({ videos }) {
+    console.log(videos)
     return (
         <>
             <h1 className="text-center">Video Center

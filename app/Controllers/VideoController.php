@@ -27,7 +27,10 @@ class VideoController extends Controller {
     }
 
     public function indexAction(): void {
-        $this->view->renderJsx('video.Index');
+        $user = AuthService::currentUser();
+        $videos = Video::findAllByUserId($user->id);
+        $props = ['videos' => $videos];
+        $this->view->renderJsx('video.Index', $props);
     }
     
     /**
