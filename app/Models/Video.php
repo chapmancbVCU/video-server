@@ -4,10 +4,12 @@ namespace App\Models;
 use Core\Lib\FileSystem\Uploads;
 use Core\Model;
 use FFMpeg\FFProbe;
+use Core\Traits\HasTimestamps;
 /**
  * Implements features of the Video class.
  */
 class Video extends Model {
+    use HasTimestamps;
 
     // Fields you don't want saved on form submit
     public const blackList = ['id', 'deleted'];
@@ -68,7 +70,7 @@ class Video extends Model {
     }
 
     public function beforeSave(): void {
-        // Implement your function
+        $this->timeStamps();
     }
 
     public static function dimension(string $path): \FFMpeg\Coordinate\Dimension {
