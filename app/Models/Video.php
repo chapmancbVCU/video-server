@@ -117,9 +117,12 @@ class Video extends Model {
      * @return void
      */
     public static function uploadFile(Video &$video, int $user_id, Uploads $uploads): void {
-        $path = self::$_uploadPath.$user_id.DS;
         $file = $uploads->getFiles();
         $uploadName = $uploads->generateUploadFilename($file[0]['name']);
+        $nameArray = explode('.', $uploadName);
+        $baseName = $nameArray[0];
+        $path = self::$_uploadPath.$user_id.DS . $baseName . DS ;
+        
         $video->url = $path . $uploadName;
         $video->name = $uploadName;
         $video->user_id = $user_id;
