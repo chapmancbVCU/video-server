@@ -52,6 +52,7 @@ class Video extends Model {
     public int $height = 0;
     public int $id;
     public ?string $length = null;
+    public ?string $name = null;
     public ?string $title = null;
     public ?string $url = null;
     public int $user_id;
