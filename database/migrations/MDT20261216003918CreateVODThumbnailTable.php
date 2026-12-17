@@ -17,14 +17,15 @@ class MDT20261216003918CreateVODThumbnailTable extends Migration {
         Schema::create('vod_thumbnail', function (Blueprint $table) {
             $table->id();
             $table->string('url', 255);
+            $table->string('name', 50);
             $table->integer('video_id');
             $table->string('title', 255);
             $table->timestamps();
             $table->softDeletes();
-            $table->index('video_id');
             $table->integer('width');
             $table->integer('height');
             $table->text('description');
+            $table->index('video_id');
         });
     }
 
