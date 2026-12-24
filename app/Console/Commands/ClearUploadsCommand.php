@@ -19,7 +19,7 @@ class ClearUploadsCommand extends ConsoleCommand {
      */
     protected function configure(): void
     {
-        $this->setName('video:upload:clear')
+        $this->setName('video:uploads:clear')
             ->setDescription('Removes or previews uploaded videos to be removed')
             ->setHelp('php console video:clear')
             ->addOption('preview', null, InputOption::VALUE_NONE, 'Preview contents before removal')
