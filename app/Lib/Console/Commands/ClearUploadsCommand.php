@@ -9,9 +9,9 @@ use Console\Helpers\Tools as HelpersTools;
 use Console\Shell\Shell;
 
 /**
- * Undocumented class
+ * Command for clearing uploads
  */
-class ClearVideosCommand extends ConsoleCommand {
+class ClearUploadsCommand extends ConsoleCommand {
     /**
      * Configures the command.
      *
@@ -19,8 +19,8 @@ class ClearVideosCommand extends ConsoleCommand {
      */
     protected function configure(): void
     {
-        $this->setName('video:clear')
-            ->setDescription('Removes or previews videos to be removed')
+        $this->setName('video:upload:clear')
+            ->setDescription('Removes or previews uploaded videos to be removed')
             ->setHelp('php console video:clear')
             ->addOption('preview', null, InputOption::VALUE_NONE, 'Preview contents before removal')
             ->addOption('refresh', null, InputOption::VALUE_NONE, 'Perform migrate refresh');
