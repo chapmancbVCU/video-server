@@ -16,6 +16,9 @@ function Create({ errors, video }) {
     return (
         <div className="row align-items-center justify-content-center mb-5">
             <div className="col-md-6 bg-light p-3">
+                <div className="d-flex justify-content-end">
+                    <a href={route('video.index')} className="btn btn-sm btn-outline-info mb-3 ms-auto align-self-right">Videos</a>
+                </div>
                 <h1 className="text-center">New Video Details</h1>
                 <hr />
                 <form className="form" action="" method="post">
@@ -36,8 +39,7 @@ function Create({ errors, video }) {
                         divAttrs={{ className: 'form-group mb-3' }}
                     />
                     <div className="col-md-12 text-end">
-                        <a href={route('video.index')} className="btn btn-default">Videos</a>
-                        <SubmitTag label={"Submit"} inputAttrs={{className: 'btn btn-primary'}}/>
+                        <SubmitTag label={"Update"} inputAttrs={{className: 'btn btn-primary'}}/>
                     </div>
                 </form>
             </div>
