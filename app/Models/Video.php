@@ -113,8 +113,11 @@ class Video extends Model {
     }
 
     /**
-     * Performs upload
+     * Performs upload of video and generates 3 thumbnails.
      *
+     * @param Video $video The video to upload.
+     * @param integer $user_id ID of user associated with video.
+     * @param Uploads $uploads The uploads object.
      * @return void
      */
     public static function uploadFile(Video &$video, int $user_id, Uploads $uploads): void {
@@ -138,6 +141,5 @@ class Video extends Model {
         VODThumbnail::thumbnailByPercent($video, $path, 5, $uploads->generateUploadFileName('img1.png'));
         VODThumbnail::thumbnailByPercent($video, $path, 10, $uploads->generateUploadFileName('img2.png'), true);
         VODThumbnail::thumbnailByPercent($video, $path, 15, $uploads->generateUploadFileName('img3.png'));
-        die;
     }
 }
