@@ -11,6 +11,12 @@ use Core\Services\AuthService;
 class VideoController extends Controller {
     public function createAction(int $video_id): void {
         $video = Video::findById($video_id);
+        $user = AuthService::currentUser();
+        if(!$video || !$user || $video->user_id !== $user->id) {
+            redirect('video.index');
+            return;
+        }
+        
         if($this->request->isPost()) {
             $this->request->csrfCheck();
             $video->assign($this->request->get(), Video::whiteList, Video::WHITELIST);
