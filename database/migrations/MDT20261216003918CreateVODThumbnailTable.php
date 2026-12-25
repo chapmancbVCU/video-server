@@ -19,7 +19,6 @@ class MDT20261216003918CreateVODThumbnailTable extends Migration {
             $table->string('url', 255);
             $table->string('name', 50);
             $table->integer('video_id');
-            $table->string('title', 255);
             $table->timestamps();
             $table->softDeletes();
             $table->integer('width');
