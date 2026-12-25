@@ -9,7 +9,7 @@ use App\Console\Helpers\ShellTools;
 /**
  * Wrapper for `ls /srv/media/uploads`.
  */
-class ShowUploadsCommandCommand extends ConsoleCommand {
+class ShowUploadsCommand extends ConsoleCommand {
     /**
      * Configures the command.
      *
