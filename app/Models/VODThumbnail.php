@@ -87,6 +87,13 @@ class VODThumbnail extends Model {
         ]);
     }
 
+    public static function findByVideoId(int $video_id): array{
+        return VODThumbnail::find([
+            'conditions' => 'video_id = ?',
+            'bind' =>[(int)$video_id]
+        ]);
+    }
+
     /**
      * Performs validation for the VODThumbnail model.
      *

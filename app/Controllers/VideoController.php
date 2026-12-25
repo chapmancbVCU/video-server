@@ -2,6 +2,7 @@
 namespace App\Controllers;
 use Core\Controller;
 use App\Models\Video;
+use App\Models\VODThumbnail;
 use Core\Lib\FileSystem\Uploads;
 use Core\Services\AuthService;
 
@@ -24,10 +25,11 @@ class VideoController extends Controller {
                 redirect('video.create', [$video->id]);
             }
         }
-
+        $thumbnails = VODThumbnail::findByVideoId($video->id);
         $props = [
+            'errors' => $video->getErrorMessages(),
+            'thumbnails' => $thumbnails,
             'video' => $video,
-            'errors' => $video->getErrorMessages()
         ];
         $this->view->renderJsx('video.Create', $props);
     }

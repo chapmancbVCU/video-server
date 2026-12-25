@@ -10,9 +10,9 @@ import {
 } from "@chappy/utils";
 
 
-function Create({ errors, video }) {
+function Create({ errors, thumbnails, video }) {
     documentTitle('Video Upload');
-
+    console.log(thumbnails);
     return (
         <div className="row align-items-center justify-content-center mb-5">
             <div className="col-md-6 bg-light p-3">
