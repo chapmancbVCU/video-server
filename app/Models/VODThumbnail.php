@@ -3,7 +3,9 @@ namespace App\Models;
 
 use Core\Model;
 use Core\Traits\HasTimestamps;
-
+use FFMpeg\FFProbe;
+use FFMpeg\FFMpeg;
+use FFMpeg\Coordinate\TimeCode;
 /**
  * Implements features of the VODThumbnail class.
  */
@@ -56,7 +58,7 @@ class VODThumbnail extends Model {
     }
 
     public function beforeSave(): void {
-        // Implement your function
+        $this->timeStamps();
     }
 
     /**
@@ -86,4 +88,32 @@ class VODThumbnail extends Model {
     public function validator(): void {
         // Implement your function
     }
+
+    public static function thumbnailGenerator(Video $video, string $path, float $percent, string $name) {
+        $tnPath = env('S3_BUCKET').$video->url;
+
+        $ffprobe = FFProbe::create();
+        $duration = $ffprobe
+            ->format($tnPath)
+            ->get('duration');
+        $seconds = (int) round($duration);
+
+        $time = round(($seconds * $percent) / 100, 3);
+        dump("time of thumbnail: " .  $time);
+        dump("Duration: "  . $duration);
+        $ffmpeg = FFMpeg::create();
+        $ffmpegVideo = $ffmpeg->open($tnPath);
+        $thumbnailPath = env('S3_BUCKET').$path.$name;
+        $ffmpegVideo->frame(TimeCode::fromSeconds($time))->save($thumbnailPath);
+
+        $thumbnail = new VODThumbnail();
+        $thumbnail->url = $thumbnailPath;
+        $thumbnail->name = $name;
+        $thumbnail->height = $video->height;
+        $thumbnail->width = $video->width;
+        $thumbnail->video_id = $video->id;
+        $thumbnail->save();
+        dump($tnPath);
+    }
+
 }
