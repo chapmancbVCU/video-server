@@ -1,14 +1,16 @@
 <?php
 namespace App\Models;
+
 use Core\Model;
+use Core\Traits\HasTimestamps;
 
 /**
  * Implements features of the VODThumbnail class.
  */
 class VODThumbnail extends Model {
-
+    use HasTimestamps;
     // Fields you don't want saved on form submit
-    // public const blackList = ['id', 'deleted'];
+    public const blackList = ['id', 'deleted'];
 
     // Fields you want fillable by a form.
     // public const whiteList = ['field_one', 'field_two'];
@@ -17,16 +19,29 @@ class VODThumbnail extends Model {
     protected static string $_table = 'vod_thumbnail';
 
     // Soft delete
-    // protected static bool $_softDelete = true;
+    protected static bool $_softDelete = true;
 
     // Date casting for toArray() and JSON output
-    // protected array $casts = [
-    //     'created_at' => 'datetime',
-    //     'updated_at' => 'datetime',
-    // ];
+    protected array $casts = [
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
+    ];
     
-    // Fields from your database
+    // Set your file path.  Include your bucket if necessary.
+    protected static string $_uploadPath =  'uploads' . DS. "user_";
 
+    protected static $allowedFileTypes = ['image/gif', 'image/jpeg', 'image/png'];
+    protected static int $maxAllowedFileSize = 5242880;
+
+    // Fields from your database
+    public int $deleted = 0;
+    public int $height = 0;
+    public int $id;
+    public ?string $length = null;
+    public ?string $name = null;
+    public ?string $url = null;
+    public int $video_id;
+    public int $width = 0;
 
     public function afterDelete(): void {
         // Implement your function
@@ -42,6 +57,25 @@ class VODThumbnail extends Model {
 
     public function beforeSave(): void {
         // Implement your function
+    }
+
+    /**
+     * Getter function for $allowedFileTypes array
+     *
+     * @return array $allowedFileTypes The array of allowed file types.
+     */
+    public static function getAllowedFileTypes(): array {
+        return self::$allowedFileTypes;
+    }
+
+    /**
+     * Getter function for $maxAllowedFileSize.
+     *
+     * @return int $maxAllowedFileSize The max file size for an individual 
+     * file.
+     */
+    public static function getMaxAllowedFileSize(): int {
+        return self::$maxAllowedFileSize;
     }
 
     /**
