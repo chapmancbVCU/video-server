@@ -4,6 +4,8 @@ namespace App\Models;
 use Core\Lib\FileSystem\Uploads;
 use Core\Model;
 use FFMpeg\FFProbe;
+use FFMpeg\FFMpeg;
+use FFMpeg\Coordinate\TimeCode;
 use Core\Traits\HasTimestamps;
 /**
  * Implements features of the Video class.
@@ -132,6 +134,28 @@ class Video extends Model {
         $video->height = $dimension->getHeight();
         $video->length = self::duration($video->url);
         $video->save();
-        
+        self::thumbnail($video, $path, 5, 'img1.png');
+        self::thumbnail($video, $path, 10, 'img2.png');
+        self::thumbnail($video, $path, 15, 'img3.png');
+        die;
+    }
+
+    public static function thumbnail(Video $video, string $path, float $percent, string $name) {
+        $tnPath = env('S3_BUCKET').$video->url;
+
+        $ffprobe = FFProbe::create();
+        $duration = $ffprobe
+            ->format($tnPath)
+            ->get('duration');
+        $seconds = (int) round($duration);
+
+        $time = round(($seconds * $percent) / 100, 3);
+        dump("time of thumbnail: " .  $time);
+        dump("Duration: "  . $duration);
+        $ffmpeg = FFMpeg::create();
+        $video = $ffmpeg->open($tnPath);
+        $thumbnailPath = env('S3_BUCKET').$path.$name;
+        $video->frame(TimeCode::fromSeconds($time))->save($thumbnailPath);
+        dump($tnPath);
     }
 }
