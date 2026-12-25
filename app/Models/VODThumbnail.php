@@ -80,6 +80,13 @@ class VODThumbnail extends Model {
         return self::$maxAllowedFileSize;
     }
 
+    public static function findActiveThumbnail(Video $video): VODThumbnail|false {
+        return VODThumbnail::findFirst([
+            'conditions' => 'video_id = ? AND active = ?',
+            'bind' =>[$video->id, 1]
+        ]);
+    }
+
     /**
      * Performs validation for the VODThumbnail model.
      *
@@ -112,13 +119,12 @@ class VODThumbnail extends Model {
         $thumbnail->height = $video->height;
         $thumbnail->width = $video->width;
         $thumbnail->video_id = $video->id;
-        
-        if($active) {
+
+        if($active && !VODThumbnail::findActiveThumbnail($video)) {
             $thumbnail->active = 1;
         }
-        
+
         $thumbnail->save();
         dump($videoPath);
     }
-
 }
