@@ -133,8 +133,10 @@ class Video extends Model {
         $video->height = $dimension->getHeight();
         $video->length = self::duration($video->url);
         $video->save();
+
+        // Generate 3 thumbnails after upload.
         VODThumbnail::thumbnailByPercent($video, $path, 5, $uploads->generateUploadFileName('img1.png'));
-        VODThumbnail::thumbnailByPercent($video, $path, 10, $uploads->generateUploadFileName('img2.png'));
+        VODThumbnail::thumbnailByPercent($video, $path, 10, $uploads->generateUploadFileName('img2.png'), true);
         VODThumbnail::thumbnailByPercent($video, $path, 15, $uploads->generateUploadFileName('img3.png'));
         die;
     }
