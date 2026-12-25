@@ -35,6 +35,7 @@ class ClearUploadsCommand extends ConsoleCommand {
     {
         if(HelpersTools::isProduction()) {
             console_warning("video:clear cannot be ran in production mode");
+            return self::SUCCESS;
         }
 
         $preview = $this->getOption('preview');
