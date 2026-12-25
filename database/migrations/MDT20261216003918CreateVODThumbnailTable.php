@@ -24,7 +24,6 @@ class MDT20261216003918CreateVODThumbnailTable extends Migration {
             $table->softDeletes();
             $table->integer('width');
             $table->integer('height');
-            $table->text('description');
             $table->index('video_id');
         });
     }
