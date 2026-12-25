@@ -134,9 +134,9 @@ class Video extends Model {
         $video->height = $dimension->getHeight();
         $video->length = self::duration($video->url);
         $video->save();
-        self::thumbnail($video, $path, 5, 'img1.png');
-        self::thumbnail($video, $path, 10, 'img2.png');
-        self::thumbnail($video, $path, 15, 'img3.png');
+        self::thumbnail($video, $path, 5, $uploads->generateUploadFileName('img1.png'));
+        self::thumbnail($video, $path, 10, $uploads->generateUploadFileName('img2.png'));
+        self::thumbnail($video, $path, 15, $uploads->generateUploadFileName('img3.png'));
         die;
     }
 
