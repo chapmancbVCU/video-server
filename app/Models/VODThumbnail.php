@@ -90,11 +90,11 @@ class VODThumbnail extends Model {
     }
 
     public static function thumbnailGenerator(Video $video, string $path, float $percent, string $name) {
-        $tnPath = env('S3_BUCKET').$video->url;
+        $videoPath = env('S3_BUCKET').$video->url;
 
         $ffprobe = FFProbe::create();
         $duration = $ffprobe
-            ->format($tnPath)
+            ->format($videoPath)
             ->get('duration');
         $seconds = (int) round($duration);
 
@@ -102,7 +102,7 @@ class VODThumbnail extends Model {
         dump("time of thumbnail: " .  $time);
         dump("Duration: "  . $duration);
         $ffmpeg = FFMpeg::create();
-        $ffmpegVideo = $ffmpeg->open($tnPath);
+        $ffmpegVideo = $ffmpeg->open($videoPath);
         $thumbnailPath = env('S3_BUCKET').$path.$name;
         $ffmpegVideo->frame(TimeCode::fromSeconds($time))->save($thumbnailPath);
 
@@ -113,7 +113,7 @@ class VODThumbnail extends Model {
         $thumbnail->width = $video->width;
         $thumbnail->video_id = $video->id;
         $thumbnail->save();
-        dump($tnPath);
+        dump($videoPath);
     }
 
 }
