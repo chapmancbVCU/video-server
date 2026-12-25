@@ -89,7 +89,7 @@ class VODThumbnail extends Model {
         // Implement your function
     }
 
-    public static function thumbnailGenerator(Video $video, string $path, float $percent, string $name) {
+    public static function thumbnailByPercent(Video $video, string $path, float $percent, string $name) {
         $videoPath = env('S3_BUCKET').$video->url;
 
         $ffprobe = FFProbe::create();
