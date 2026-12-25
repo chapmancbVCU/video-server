@@ -34,7 +34,7 @@ class ClearUploadsCommand extends ConsoleCommand {
     protected function handle(): int
     {
         if(HelpersTools::isProduction()) {
-            console_warning("video:clear cannot be ran in production mode");
+            console_warning("video:uploads:clear cannot be ran in production mode");
             return self::SUCCESS;
         }
 
