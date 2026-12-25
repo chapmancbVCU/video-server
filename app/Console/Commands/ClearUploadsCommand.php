@@ -40,9 +40,9 @@ class ClearUploadsCommand extends ConsoleCommand {
 
         $preview = $this->getOption('preview');
         if($preview) {
-            $result = Shell::run('sudo find /srv/media/uploads -mindepth 1');
+            $result = Shell::interactive()->run('sudo find /srv/media/uploads -mindepth 1');
         } else {
-            $result = Shell::run('sudo find /srv/media/uploads -mindepth 1 -delete');
+            $result = Shell::interactive()->run('sudo find /srv/media/uploads -mindepth 1 -delete');
         }
 
         if($result->successful() && $preview) echo $result->output();
