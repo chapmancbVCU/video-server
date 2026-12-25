@@ -22,7 +22,7 @@ class ShowUploadsCommandCommand extends ConsoleCommand {
             ->setHelp('php console video:upload:show')
             ->addOption('user', null, InputOption::VALUE_REQUIRED, 'null')
             ->addOption('all', 'a', InputOption::VALUE_NONE, 'do not ignore entries starting with .')
-            ->addOption('human-readable', 'p', InputOption::VALUE_NONE, 'with -l and -s, print sizes like 1K 234M 2G etc.')
+            ->addOption('human-readable', 'r', InputOption::VALUE_NONE, 'with -l and -s, print sizes like 1K 234M 2G etc.')
             ->addOption('long', 'l', InputOption::VALUE_NONE, 'use a long listing format');
     }
 
