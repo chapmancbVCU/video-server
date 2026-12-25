@@ -93,6 +93,15 @@ class Video extends Model {
         return gmdate($seconds >= 3600 ? 'H:i:s' : 'i:s', $seconds);
     }
 
+    public static function durationAsSeconds(string $videoPath) {
+        $ffprobe = FFProbe::create();
+        $duration = $ffprobe
+            ->format($videoPath)
+            ->get('duration');
+        // dump("Duration: "  . $duration);
+        return (int) round($duration);
+    }
+
     /**
      * Getter function for $allowedFileTypes array
      *
@@ -141,5 +150,6 @@ class Video extends Model {
         VODThumbnail::thumbnailByPercent($video, $path, 5, $uploads->generateUploadFileName('img1.png'));
         VODThumbnail::thumbnailByPercent($video, $path, 10, $uploads->generateUploadFileName('img2.png'), true);
         VODThumbnail::thumbnailByPercent($video, $path, 15, $uploads->generateUploadFileName('img3.png'));
+        // die;
     }
 }

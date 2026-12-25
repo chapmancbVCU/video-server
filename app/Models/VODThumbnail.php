@@ -96,22 +96,21 @@ class VODThumbnail extends Model {
         // Implement your function
     }
 
+    public static function thumbnailFrame(string $thumbnailPath, float $seconds, string $videoPath) {
+        $ffmpeg = FFMpeg::create();
+        $ffmpegVideo = $ffmpeg->open($videoPath);
+        $ffmpegVideo->frame(TimeCode::fromSeconds($seconds))->save($thumbnailPath);
+    }
+
     public static function thumbnailByPercent(Video $video, string $path, float $percent, string $name, bool $active = false) {
         $videoPath = env('S3_BUCKET').$video->url;
 
-        $ffprobe = FFProbe::create();
-        $duration = $ffprobe
-            ->format($videoPath)
-            ->get('duration');
-        $seconds = (int) round($duration);
+        $seconds = Video::durationAsSeconds($videoPath);
 
         $time = round(($seconds * $percent) / 100, 3);
-        dump("time of thumbnail: " .  $time);
-        dump("Duration: "  . $duration);
-        $ffmpeg = FFMpeg::create();
-        $ffmpegVideo = $ffmpeg->open($videoPath);
+        // dump("time of thumbnail: " .  $time);
         $thumbnailPath = env('S3_BUCKET').$path.$name;
-        $ffmpegVideo->frame(TimeCode::fromSeconds($time))->save($thumbnailPath);
+        self::thumbnailFrame($thumbnailPath, $time, $videoPath);
 
         $thumbnail = new VODThumbnail();
         $thumbnail->url = $thumbnailPath;
@@ -125,6 +124,6 @@ class VODThumbnail extends Model {
         }
 
         $thumbnail->save();
-        dump($videoPath);
+        // dump($videoPath);
     }
 }
