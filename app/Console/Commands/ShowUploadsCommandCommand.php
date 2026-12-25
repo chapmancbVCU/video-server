@@ -17,7 +17,7 @@ class ShowUploadsCommandCommand extends ConsoleCommand {
      */
     protected function configure(): void
     {
-        $this->setName('video:upload:show')
+        $this->setName('video:uploads:show')
             ->setDescription('Shows contents of uploads directory')
             ->setHelp('php console video:upload:show')
             ->addOption('user', null, InputOption::VALUE_REQUIRED, 'null')
