@@ -33,24 +33,19 @@ class ShowUploadsCommandCommand extends ConsoleCommand {
      */
     protected function handle(): int
     {
-        Shell::path('/srv/media/uploads/user_1/d0db014877fa2e79341d783175162068/')
-            ->timeout(60)
-            ->idleTimeout(120)
-            ->run(['ffmpeg', '-hide_banner', '-nostdin', '-y', '-i', 'd0db014877fa2e79341d783175162068.mp4', 'd0db014877fa2e79341d783175162068.mov'])
-            ->throw();
         $path = '/srv/media/uploads';
         $user = $this->getOption('user');
         if($user) $path .= DS . 'user_' . $user;
         $args = ['ls', $path];
         
         if($this->getOption('all')) {
-            $args = ShellTools::setFlags($args, 'a');
+            $args = Shell::setFlags($args, 'a');
         }
         if($this->getOption('human-readable')) {
-            $args = ShellTools::setFlags($args, 'human-readable');
+            $args = Shell::setFlags($args, 'human-readable');
         }
         if($this->getOption('long')) {
-            $args = ShellTools::setFlags($args, 'l');
+            $args = Shell::setFlags($args, 'l');
         }
 
         $result = Shell::run($args);
