@@ -42,7 +42,7 @@ class Video extends Model {
     ];
     
     // 500MB limit
-    protected static int $maxAllowedFileSize = 5242880000;
+    protected static int $maxAllowedFileSize = 524288000;
 
     // Set your file path.  Include your bucket if necessary.
     protected static string $_uploadPath =  'uploads' . DS. "user_";
