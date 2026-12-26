@@ -3,7 +3,6 @@ import {
     CSRFInput,
     documentTitle,
     DisplayErrors,
-    env,
     route,
     SubmitTag,
     Text,
@@ -13,13 +12,10 @@ import {
 
 
 function Create({ activeThumbnail, errors, thumbnails, video }) {
-    documentTitle('Video Upload');
-    const activeUrl =  activeThumbnail.url;
-    const bucket = env('VITE_S3_BUCKET');
-    console.log(activeUrl)
-    console.log(bucket);
-    const url = bucket + activeUrl;
-    console.log("URL:" + url)
+    documentTitle('Video Update');
+    const thumbnailUrl = activeThumbnail
+    ? asset('media/' + activeThumbnail.url, true)
+    : null;
 
     return (
         <div className="row align-items-center justify-content-center mb-5">
@@ -47,11 +43,12 @@ function Create({ activeThumbnail, errors, thumbnails, video }) {
                         divAttrs={{ className: 'form-group mb-3' }}
                     />
 
-                    <hr />
+                    <hr className="my-4"/>
                     <h2 className="text-center">Thumbnail</h2>
-                    {url && (
-                        <img src={asset(url)}
-                            className="img-thumbnail mx-auto my-5 d-block w-50 rounded border border-primary shadow-lg"
+                    {thumbnailUrl && (
+                        <img src={thumbnailUrl}
+                            alt="Video thumbnail"
+                            className="img-thumbnail mx-auto my-3 d-block w-50 rounded border border-primary shadow-lg"
                             loading="lazy"
                         />
                     )}
