@@ -120,7 +120,7 @@ class VODThumbnail extends Model {
         self::thumbnailFrame($thumbnailPath, $time, $videoPath);
 
         $thumbnail = new VODThumbnail();
-        $thumbnail->url = $thumbnailPath;
+        $thumbnail->url = $path.$name;
         $thumbnail->name = $name;
         $thumbnail->height = $video->height;
         $thumbnail->width = $video->width;

@@ -27,6 +27,7 @@ class VideoController extends Controller {
         }
         $thumbnails = VODThumbnail::findByVideoId($video->id);
         $props = [
+            'activeThumbnail' => VODThumbnail::findActiveThumbnail($video),
             'errors' => $video->getErrorMessages(),
             'thumbnails' => $thumbnails,
             'video' => $video,
