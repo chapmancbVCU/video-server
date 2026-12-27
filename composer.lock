@@ -144,16 +144,16 @@
         },
         {
             "name": "chappy-php/chappy-php-framework",
-            "version": "v4.3.0",
+            "version": "v4.5.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/chapmancbVCU/chappy-php-framework.git",
-                "reference": "7eecb65d311feb54a6a4934a6b9f44c3d5fcdf56"
+                "reference": "251848d21716ce126a982b4c88abf77570dcefe1"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/chapmancbVCU/chappy-php-framework/zipball/7eecb65d311feb54a6a4934a6b9f44c3d5fcdf56",
-                "reference": "7eecb65d311feb54a6a4934a6b9f44c3d5fcdf56",
+                "url": "https://api.github.com/repos/chapmancbVCU/chappy-php-framework/zipball/251848d21716ce126a982b4c88abf77570dcefe1",
+                "reference": "251848d21716ce126a982b4c88abf77570dcefe1",
                 "shasum": ""
             },
             "require": {
@@ -205,10 +205,10 @@
             "description": "A lightweight and extensible PHP MVC framework.",
             "support": {
                 "issues": "https://github.com/chapmancbVCU/chappy-php-framework/issues",
-                "source": "https://github.com/chapmancbVCU/chappy-php-framework/tree/v4.3.0"
+                "source": "https://github.com/chapmancbVCU/chappy-php-framework/tree/v4.5.0"
             },
-            "time": "2026-12-25T17:56:45+00:00",
-            "published-time": "2026-12-25T17:57:42+00:00"
+            "time": "2026-12-26T21:56:19+00:00",
+            "published-time": "2026-12-26T21:58:06+00:00"
         },
         {
             "name": "doctrine/inflector",
@@ -830,16 +830,16 @@
         },
         {
             "name": "nesbot/carbon",
-            "version": "3.16.1",
+            "version": "3.17.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/CarbonPHP/carbon.git",
-                "reference": "c4507bf22f272f3d632e77322a5e17a86f1de766"
+                "reference": "05dde16e4a413e72ac500454b4890fb5e4c27057"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/c4507bf22f272f3d632e77322a5e17a86f1de766",
-                "reference": "c4507bf22f272f3d632e77322a5e17a86f1de766",
+                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/05dde16e4a413e72ac500454b4890fb5e4c27057",
+                "reference": "05dde16e4a413e72ac500454b4890fb5e4c27057",
                 "shasum": ""
             },
             "require": {
@@ -928,8 +928,8 @@
                     "type": "opencollective"
                 }
             ],
-            "time": "2026-12-21T21:25:25+00:00",
-            "published-time": "2026-12-21T21:38:54+00:00"
+            "time": "2026-12-26T11:48:04+00:00",
+            "published-time": "2026-12-26T11:58:22+00:00"
         },
         {
             "name": "nikic/php-parser",
