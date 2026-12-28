@@ -196,7 +196,8 @@ class VideoController extends Controller {
 
         $upload = Uploads::handleUpload('thumbnailFile', VODThumbnail::class, env('S3_BUCKET'), '5MB', $video);
         if(!$upload) {
-            $video->addErrorMessage('Choose an image for the thumbnail that is 5MB or smaller.');
+            // An error is already set if a file was sent but is not allowed.
+            if(!$video->getErrorMessages()) $video->addErrorMessage('Choose an image for the thumbnail that is 5MB or smaller.');
             return false;
         }
         if($upload->validates() !== true) return false;
@@ -233,7 +234,8 @@ class VideoController extends Controller {
                 redirect('video.create', [$video->id]);
             }
             
-            if(!$upload) $video->addErrorMessage('You must choose a video to upload');
+            // An error is already set if a file was sent but is not allowed.
+            if(!$upload && !$video->getErrorMessages()) $video->addErrorMessage('You must choose a video to upload');
         }
 
         $props = [

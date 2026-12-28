@@ -144,16 +144,16 @@
         },
         {
             "name": "chappy-php/chappy-php-framework",
-            "version": "v4.5.0",
+            "version": "v4.6.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/chapmancbVCU/chappy-php-framework.git",
-                "reference": "251848d21716ce126a982b4c88abf77570dcefe1"
+                "reference": "3208326c25b4748bfd2cc7e68602877677e329ce"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/chapmancbVCU/chappy-php-framework/zipball/251848d21716ce126a982b4c88abf77570dcefe1",
-                "reference": "251848d21716ce126a982b4c88abf77570dcefe1",
+                "url": "https://api.github.com/repos/chapmancbVCU/chappy-php-framework/zipball/3208326c25b4748bfd2cc7e68602877677e329ce",
+                "reference": "3208326c25b4748bfd2cc7e68602877677e329ce",
                 "shasum": ""
             },
             "require": {
@@ -205,10 +205,10 @@
             "description": "A lightweight and extensible PHP MVC framework.",
             "support": {
                 "issues": "https://github.com/chapmancbVCU/chappy-php-framework/issues",
-                "source": "https://github.com/chapmancbVCU/chappy-php-framework/tree/v4.5.0"
+                "source": "https://github.com/chapmancbVCU/chappy-php-framework/tree/v4.6.0"
             },
-            "time": "2026-12-26T21:56:19+00:00",
-            "published-time": "2026-12-26T21:58:06+00:00"
+            "time": "2026-12-28T17:55:04+00:00",
+            "published-time": "2026-12-28T18:03:38+00:00"
         },
         {
             "name": "doctrine/inflector",
@@ -379,16 +379,16 @@
         },
         {
             "name": "egulias/email-validator",
-            "version": "4.0.5",
+            "version": "4.0.7",
             "source": {
                 "type": "git",
                 "url": "https://github.com/egulias/EmailValidator.git",
-                "reference": "9bef884e12278a7b89b64adbfb9379c021d3c102"
+                "reference": "e5e9c9f956ab8539002cc7c5569f119cd7b599b5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/egulias/EmailValidator/zipball/9bef884e12278a7b89b64adbfb9379c021d3c102",
-                "reference": "9bef884e12278a7b89b64adbfb9379c021d3c102",
+                "url": "https://api.github.com/repos/egulias/EmailValidator/zipball/e5e9c9f956ab8539002cc7c5569f119cd7b599b5",
+                "reference": "e5e9c9f956ab8539002cc7c5569f119cd7b599b5",
                 "shasum": ""
             },
             "require": {
@@ -434,7 +434,7 @@
             ],
             "support": {
                 "issues": "https://github.com/egulias/EmailValidator/issues",
-                "source": "https://github.com/egulias/EmailValidator/tree/4.0.5"
+                "source": "https://github.com/egulias/EmailValidator/tree/4.0.7"
             },
             "funding": [
                 {
@@ -442,8 +442,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-22T16:52:20+00:00",
-            "published-time": "2026-11-22T22:05:57+00:00"
+            "time": "2026-12-28T15:37:14+00:00",
+            "published-time": "2026-12-28T15:38:22+00:00"
         },
         {
             "name": "evenement/evenement",
