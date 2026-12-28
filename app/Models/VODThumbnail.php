@@ -1,6 +1,8 @@
 <?php
 namespace App\Models;
 
+use Console\Shell\Shell;
+use Core\Lib\Utilities\Env;
 use Core\Model;
 use Core\Traits\HasTimestamps;
 use FFMpeg\FFProbe;
@@ -35,7 +37,15 @@ class VODThumbnail extends Model {
     protected static $allowedFileTypes = ['image/gif', 'image/jpeg', 'image/png'];
     protected static int $maxAllowedFileSize = 5242880;
 
+    /** Longest side of an uploaded thumbnail in pixels. */
+    private const int MAX_SIDE = 1280;
+
+    /** Most pixels an uploaded image can have, which limits memory use. */
+    private const int MAX_PIXELS = 50000000;
+
     // Fields from your database
+    public int $active = 0;
+    public int $custom = 0;
     public int $deleted = 0;
     public int $height = 0;
     public int $id;
@@ -44,6 +54,20 @@ class VODThumbnail extends Model {
     public ?string $url = null;
     public int $video_id;
     public int $width = 0;
+
+    /**
+     * Makes this the active thumbnail for its video.  A single query is used so 
+     * there is always exactly one.
+     *
+     * @return void
+     */
+    public function activate(): void {
+        static::getDb()->query(
+            'UPDATE ' . static::$_table . ' SET active = CASE WHEN id = ? THEN 1 ELSE 0 END WHERE video_id = ?',
+            [$this->id, $this->video_id]
+        );
+        $this->active = 1;
+    }
 
     public function afterDelete(): void {
         // Implement your function
@@ -90,8 +114,97 @@ class VODThumbnail extends Model {
     public static function findByVideoId(int $video_id): array{
         return VODThumbnail::find([
             'conditions' => 'video_id = ?',
-            'bind' =>[(int)$video_id]
+            'bind' =>[(int)$video_id],
+            'order' => 'id'
         ]);
+    }
+
+    /**
+     * Finds a thumbnail that belongs to a video.
+     *
+     * @param Video $video The video.
+     * @param int $id The id of the thumbnail.
+     * @return VODThumbnail|null The thumbnail, or null if it does not exist or 
+     * belongs to a different video.
+     */
+    public static function findForVideo(Video $video, int $id): ?VODThumbnail {
+        return VODThumbnail::findFirst([
+            'conditions' => 'id = ? AND video_id = ?',
+            'bind' => [$id, $video->id]
+        ]) ?: null;
+    }
+
+    /**
+     * Creates a thumbnail from an uploaded image.  It replaces the one the user 
+     * uploaded earlier.  The image is always converted to JPEG, so the file name 
+     * and contents from the user are never made available to browsers.
+     *
+     * @param Video $video The video.
+     * @param string $image Full path to the uploaded image.
+     * @return VODThumbnail|null The thumbnail, or null if the image can't be used.
+     */
+    public static function fromUpload(Video $video, string $image): ?VODThumbnail {
+        // ffmpeg is told the format so that it never has to guess.
+        $formats = [IMAGETYPE_PNG => 'png_pipe', IMAGETYPE_JPEG => 'jpeg_pipe', IMAGETYPE_GIF => 'gif'];
+        $details = @getimagesize($image);
+        $format = $details ? ($formats[$details[2]] ?? null) : null;
+        if($format === null || $details[0] * $details[1] > self::MAX_PIXELS) return null;
+
+        $name = bin2hex(random_bytes(16)) . '.jpg';
+        $url = dirname($video->url) . '/' . $name;
+        $path = self::fullPath($url);
+
+        // Smaller images keep their size, and transparent areas become white.
+        $side = self::MAX_SIDE;
+        $filter = "scale=w='min({$side},iw)':h='min({$side},ih)':force_original_aspect_ratio=decrease,format=rgba,"
+            . 'split[back][front];[back]drawbox=color=white:t=fill:replace=1[white];'
+            . '[white][front]overlay,format=yuvj420p';
+
+        $result = Shell::quiet()->timeout(30)->run([
+            'ffmpeg', '-hide_banner', '-nostdin', '-y', '-loglevel', 'error',
+            '-f', $format, '-i', $image, 
+            '-frames:v', '1', '-vf', $filter, '-q:v', '3', $path
+        ]);
+        $created = $result->successful() ? @getimagesize($path) : false;
+        if(!$created) {
+            error('Unable to convert thumbnail: ' . $result->failureMessage());
+            if(is_file($path)) unlink($path);
+            return null;
+        }
+
+        $previous = VODThumbnail::find([
+            'conditions' => 'video_id = ? AND custom = 1',
+            'bind' => [$video->id]
+        ]);
+
+        $thumbnail = new VODThumbnail();
+        $thumbnail->url = $url;
+        $thumbnail->name = $name;
+        $thumbnail->width = $created[0];
+        $thumbnail->height = $created[1];
+        $thumbnail->video_id = $video->id;
+        $thumbnail->custom = 1;
+        if(!$thumbnail->save()) {
+            unlink($path);
+            return null;
+        }
+        $thumbnail->activate();
+
+        foreach($previous as $old) {
+            $old->delete();
+            if(is_file(self::fullPath($old->url))) unlink(self::fullPath($old->url));
+        }
+        return $thumbnail;
+    }
+
+    /**
+     * Full path for a file in the media directory.
+     *
+     * @param string $url The path from the url field.
+     * @return string The full path.
+     */
+    private static function fullPath(string $url): string {
+        return rtrim(Env::get('S3_BUCKET'), '/') . '/' . $url;
     }
 
     /**

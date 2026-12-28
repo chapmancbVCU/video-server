@@ -72,8 +72,8 @@ export default function VideoConversion({ videoId, initial = null }) {
     );
 
     return (
-        <div className="my-4">
-            <h2 className="text-center">Streaming</h2>
+        <div>
+            <h2 className="h5 text-center">Video</h2>
             {error && <div className="alert alert-warning" role="alert">{error}</div>}
 
             {!conversion && (
@@ -118,7 +118,7 @@ export default function VideoConversion({ videoId, initial = null }) {
             )}
 
             {conversion?.url && (watching
-                ? <HlsPlayer src={conversion.url} live={false} />
+                ? <div className="ratio ratio-16x9"><HlsPlayer src={conversion.url} live={false} /></div>
                 : (
                     <p className="text-center">
                         The video is ready.{" "}

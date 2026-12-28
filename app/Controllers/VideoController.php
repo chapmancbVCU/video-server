@@ -83,13 +83,12 @@ class VideoController extends Controller {
         if($this->request->isPost()) {
             $this->request->csrfCheck();
             $video->assign($this->request->get(), Video::whiteList, Video::WHITELIST);
-            if($video->save()) {
+            if($this->updateThumbnail($video) && $video->save()) {
                 redirect('video.create', [$video->id]);
             }
         }
         $thumbnails = VODThumbnail::findByVideoId($video->id);
         $props = [
-            'activeThumbnail' => VODThumbnail::findActiveThumbnail($video),
             'conversion' => VideoConversion::latest($video->id)?->summary(),
             'errors' => $video->getErrorMessages(),
             'thumbnails' => $thumbnails,
@@ -127,6 +126,40 @@ class VideoController extends Controller {
         return $video && $user && $video->user_id === $user->id ? $video : null;
     }
 
+    /**
+     * Saves the thumbnail that was chosen with the form.
+     *
+     * @param Video $video The video, which receives any error messages.
+     * @return bool False if the thumbnail can't be used, otherwise true.
+     */
+    private function updateThumbnail(Video $video): bool {
+        $choice = $this->request->get('thumbnail');
+        if($choice === '') return true;
+
+        if($choice !== 'upload') {
+            $thumbnail = VODThumbnail::findForVideo($video, (int)$choice);
+            if(!$thumbnail) {
+                $video->addErrorMessage('Choose a thumbnail from the list.');
+                return false;
+            }
+            $thumbnail->activate();
+            return true;
+        }
+
+        $upload = Uploads::handleUpload('thumbnailFile', VODThumbnail::class, env('S3_BUCKET'), '5MB', $video);
+        if(!$upload) {
+            $video->addErrorMessage('Choose an image for the thumbnail that is 5MB or smaller.');
+            return false;
+        }
+        if($upload->validates() !== true) return false;
+
+        if(!VODThumbnail::fromUpload($video, $upload->getFiles()[0]['tmp_name'])) {
+            $video->addErrorMessage('The image could not be used.  Try a different one.');
+            return false;
+        }
+        return true;
+    }
+
     public function uploadAction(): void {
         $video = new Video();
         $user = AuthService::currentUser();
@@ -141,13 +174,14 @@ class VideoController extends Controller {
                 $video
             );
 
-            if($upload) {
+            // Messages about files that are not allowed are added by handleUpload.
+            if($upload && $upload->validates() === true) {
                 Video::uploadFile($video, $user->id, $upload);
                 VideoConversion::start($video);
                 redirect('video.create', [$video->id]);
             }
             
-            $video->addErrorMessage('You must choose a video to upload');
+            if(!$upload) $video->addErrorMessage('You must choose a video to upload');
         }
 
         $props = [
