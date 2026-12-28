@@ -7,6 +7,7 @@ use App\Models\VODThumbnail;
 use Core\Lib\FileSystem\Uploads;
 use Core\Lib\Http\JsonResponse;
 use Core\Lib\Pagination\Pagination;
+use Core\Router;
 use Core\Services\AuthService;
 
 /**
@@ -130,11 +131,13 @@ class VideoController extends Controller {
         $thumbnails = VODThumbnail::activeForVideos($ids);
         $conversions = VideoConversion::latestForVideos($ids);
         $this->view->renderJsx('video.Index', [
+            'canStream' => Router::hasAccess('Stream', 'index'),
             'pagination' => $pagination->toArray(),
             'videos' => array_map(fn(Video $video) => [
                 'id' => $video->id,
                 'title' => $video->title,
                 'length' => $video->length,
+                'isLive' => $video->source === Video::LIVE,
                 'created_at' => $video->created_at,
                 'thumbnail' => ($thumbnails[$video->id] ?? null)?->url,
                 'status' => ($conversions[$video->id] ?? null)?->status

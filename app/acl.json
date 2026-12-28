@@ -3,7 +3,8 @@
         "denied" : {},
         "Home" : ["*"],
         "Auth" : ["login", "register", "resetPassword"],
-        "Restricted" : ["*"]
+        "Restricted" : ["*"],
+        "Stream" : ["done", "publish", "recorded"]
     },
     "LoggedIn" : {
         "denied" : {
@@ -16,6 +17,10 @@
     "Admin" : {
         "denied" : {},
         "Admindashboard" : ["*"]
+    },
+    "Streamer" : {
+        "denied" : {},
+        "Stream" : ["index", "key", "status"]
     },
     "DBInspector" : {
         "denied" : {},

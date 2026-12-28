@@ -1,11 +1,16 @@
 <?php
 namespace App\Models;
 
+use Console\Shell\Shell;
 use Core\Lib\FileSystem\Uploads;
 use Core\Lib\Utilities\Env;
 use Core\Model;
 use FFMpeg\FFProbe;
 use FFMpeg\FFMpeg;
+use DateTimeImmutable;
+use DateTimeZone;
+use RuntimeException;
+use Throwable;
 use Core\Traits\HasTimestamps;
 /**
  * Implements features of the Video class.
@@ -15,6 +20,10 @@ class Video extends Model {
 
     // Fields you don't want saved on form submit
     public const blackList = ['id', 'deleted'];
+
+    // Where a video is from
+    public const LIVE = 'live';
+    public const UPLOAD = 'upload';
 
     // Fields you want fillable by a form
     public const whiteList = ['title', 'description'];
@@ -55,6 +64,7 @@ class Video extends Model {
     public int $id;
     public ?string $length = null;
     public ?string $name = null;
+    public string $source = self::UPLOAD;
     public ?string $title = null;
     public ?string $url = null;
     public int $user_id;
@@ -74,6 +84,19 @@ class Video extends Model {
 
     public function beforeSave(): void {
         $this->timeStamps();
+    }
+
+    /**
+     * Creates 3 thumbnails from the video and makes the second one active.
+     *
+     * @return void
+     */
+    private function createThumbnails(): void {
+        $path = dirname($this->url) . DS;
+        foreach([5, 10, 15] as $percent) {
+            $name = bin2hex(random_bytes(16)) . '.png';
+            VODThumbnail::thumbnailByPercent($this, $path, $percent, $name, $percent === 10);
+        }
     }
 
     public static function dimension(string $path): \FFMpeg\Coordinate\Dimension {
@@ -101,6 +124,54 @@ class Video extends Model {
             ->get('duration');
         // dump("Duration: "  . $duration);
         return (int) round($duration);
+    }
+
+    /**
+     * Creates a video from the recording of a live stream.
+     *
+     * @param LiveStream $stream The stream.
+     * @param string $recording Full path to the recording, which is not changed.
+     * @return self The video.
+     */
+    public static function fromRecording(LiveStream $stream, string $recording): self {
+        // Based on the stream so that another attempt replaces files from this one.
+        $baseName = $stream->name;
+        $path = self::$_uploadPath . $stream->user_id . DS . $baseName . DS;
+
+        $video = new self();
+        $video->source = self::LIVE;
+        $video->user_id = $stream->user_id;
+        $video->name = $baseName . '.mp4';
+        $video->url = $path . $video->name;
+        $started = (new DateTimeImmutable($stream->created_at, new DateTimeZone('UTC')))
+            ->setTimezone(new DateTimeZone(Env::get('TIME_ZONE', 'UTC')));
+        $video->title = 'Live stream ' . $started->format('M j, Y g:i A');
+
+        $file = self::fullPath($video->url);
+        if(!is_dir(dirname($file))) mkdir(dirname($file), 0770, true);
+        try {
+            // Only the container is changed, so this is fast and keeps the quality.
+            Shell::quiet()->forever()->idleTimeout(300)->run([
+                'nice', '-n', '10',
+                'ffmpeg', '-hide_banner', '-nostdin', '-y', '-loglevel', 'error', 
+                '-nostats', '-progress', 'pipe:1',
+                '-i', $recording, 
+                '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy', '-movflags', '+faststart', $file
+            ])->throw();
+
+            $dimension = self::dimension($video->url);
+            $video->width = $dimension->getWidth();
+            $video->height = $dimension->getHeight();
+            $video->length = self::duration($video->url);
+            if(!$video->save()) throw new RuntimeException("Unable to save the video for stream {$stream->id}");
+        } catch(Throwable $e) {
+            if(is_file($file)) unlink($file);
+            @rmdir(dirname($file));
+            throw $e;
+        }
+
+        $video->createThumbnails();
+        return $video;
     }
 
     /**
@@ -178,10 +249,6 @@ class Video extends Model {
         $video->length = self::duration($video->url);
         $video->save();
 
-        // Generate 3 thumbnails after upload.
-        VODThumbnail::thumbnailByPercent($video, $path, 5, $uploads->generateUploadFileName('img1.png'));
-        VODThumbnail::thumbnailByPercent($video, $path, 10, $uploads->generateUploadFileName('img2.png'), true);
-        VODThumbnail::thumbnailByPercent($video, $path, 15, $uploads->generateUploadFileName('img3.png'));
-        // die;
+        $video->createThumbnails();
     }
 }

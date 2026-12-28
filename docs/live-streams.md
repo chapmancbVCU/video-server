@@ -1,0 +1,65 @@
+# Live Streams
+Users with the `Streamer` ACL can stream with software such as OBS.  When a stream ends, its recording is converted and added to the user's videos.
+
+## 1. Nginx
+Replace the `rtmp` block, which is usually in `/etc/nginx/rtmp.conf`:
+```nginx
+rtmp {
+    access_log off;
+    notify_method post;
+
+    # Streaming software connects here with a private key.
+    server {
+        listen 1935;
+        chunk_size 4096;
+
+        application live {
+            live on;
+            deny play all;
+            on_publish http://video-server.local/stream/publish;
+        }
+    }
+
+    # Accepted streams continue here with a public name.  Only this server can connect.
+    server {
+        listen 127.0.0.1:1936;
+        chunk_size 4096;
+
+        application show {
+            live on;
+            deny play all;
+
+            hls on;
+            hls_path /srv/media/live;
+            hls_nested on;
+            hls_fragment 2s;
+            hls_playlist_length 12s;
+            hls_cleanup on;
+
+            record all;
+            record_path /srv/media/recordings;
+            record_unique on;
+
+            on_publish_done http://video-server.local/stream/done;
+            on_record_done http://video-server.local/stream/recorded;
+        }
+    }
+}
+```
+
+- Use the address of your site in place of `video-server.local`.  It must resolve to this server.
+- Two applications are used because the live folder would otherwise be named after the private key.
+- Do not use HTTPS for these addresses.  If your site redirects HTTP to HTTPS, exclude `/stream/publish`, `/stream/done`, and `/stream/recorded`.
+
+## 2. Allow a User to Stream
+1. In the admin dashboard, create an ACL named `Streamer`.
+2. Edit the ACLs of the user and select `Streamer`.
+
+Removing the ACL prevents new streams.  It does not stop one that is in progress.
+
+## 3. Stream
+1. Go to Videos, select Go live, and create a key.
+2. In OBS, set the service to Custom, and enter the server and key.
+3. Set the keyframe interval to 2 seconds.
+
+RTMP is not encrypted, so a key can be read by others on the same network.  Create a new key if that happens.

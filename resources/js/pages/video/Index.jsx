@@ -32,6 +32,7 @@ function VideoCard({ deleting, onDelete, video }) {
                 <p className="card-text small text-body-secondary mb-2">
                     {video.length} &middot; {timeAgo(video.created_at)}
                 </p>
+                {video.isLive && <span className="badge text-bg-dark me-1">Live stream</span>}
                 <span className={`badge text-bg-${status.color}`}>{status.label}</span>
             </div>
             <div className="card-footer d-flex justify-content-between">
@@ -50,12 +51,13 @@ function VideoCard({ deleting, onDelete, video }) {
 /**
  * Lists the videos that belong to the user.
  *
+ * @property {boolean} canStream True if the user can go live.
  * @property {object} pagination Information for page links.
  * @property {Array<object>} videos The videos on this page.
  * @param {InputProps} param0
  * @returns {JSX.Element} The list of videos.
  */
-function Index({ pagination, videos }) {
+function Index({ canStream = false, pagination, videos }) {
     documentTitle("Video Center");
     const [deleting, setDeleting] = useState(null);
     const [error, setError] = useState(null);
@@ -82,6 +84,11 @@ function Index({ pagination, videos }) {
                 <a href={route("video.upload")} className="btn btn-primary btn-sm ms-3">
                     <i className="fa fa-camera"></i> Upload Video
                 </a>
+                {canStream && (
+                    <a href={route("stream.index")} className="btn btn-outline-danger btn-sm ms-2">
+                        <i className="fa fa-video-camera"></i> Go live
+                    </a>
+                )}
             </h1>
             {error && <div className="alert alert-danger" role="alert">{error}</div>}
             {videos.length === 0

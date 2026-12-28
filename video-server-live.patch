@@ -1,0 +1,948 @@
+diff --git a/app/Controllers/StreamController.php b/app/Controllers/StreamController.php
+new file mode 100644
+index 0000000..e9158a1
+--- /dev/null
++++ b/app/Controllers/StreamController.php
+@@ -0,0 +1,127 @@
++<?php
++namespace App\Controllers;
++
++use App\Jobs\ImportRecording;
++use App\Models\LiveStream;
++use App\Models\StreamKey;
++use App\Models\Users;
++use Core\Controller;
++use Core\Lib\Http\JsonResponse;
++use Core\Lib\Queue\QueueManager;
++use Core\Lib\Utilities\Env;
++use Core\Services\AuthService;
++
++/**
++ * Supports live streams.  Users need the Streamer ACL.  Nginx uses publish, done, 
++ * and recorded.  See docs/live-streams.md.
++ */
++class StreamController extends Controller {
++    use JsonResponse;
++
++    /** The ACL that allows a user to stream. */
++    public const ACL = 'Streamer';
++
++    /**
++     * Nginx uses this when a stream ends.
++     *
++     * @return void
++     */
++    public function doneAction(): void {
++        if(!$this->isFromNginx()) return;
++        LiveStream::findByName((string)$this->request->get('name'))?->end();
++    }
++
++    /**
++     * Displays instructions for streaming and the current stream.
++     *
++     * @return void
++     */
++    public function indexAction(): void {
++        $user = AuthService::currentUser();
++        $this->view->renderJsx('stream.Index', [
++            'hasKey' => StreamKey::forUser($user->id) !== null,
++            'server' => 'rtmp://' . parse_url(Env::get('APP_DOMAIN'), PHP_URL_HOST) . '/live',
++            'url' => LiveStream::currentFor($user->id)?->playlistUrl()
++        ]);
++    }
++
++    /**
++     * Determines if a request is from Nginx on this server.  Responds with an 
++     * error if it is not.
++     *
++     * @return bool True if it is from this server, otherwise false.
++     */
++    private function isFromNginx(): bool {
++        $address = $_SERVER['REMOTE_ADDR'] ?? '';
++        $isLocal = in_array($address, ['127.0.0.1', '::1'], true) 
++            || ($address !== '' && $address === ($_SERVER['SERVER_ADDR'] ?? null));
++
++        // A proxy on this server would make every request appear to be local.
++        if($isLocal && !isset($_SERVER['HTTP_X_FORWARDED_FOR']) && $this->request->isPost()) return true;
++        http_response_code(403);
++        return false;
++    }
++
++    /**
++     * Creates a new stream key and responds with it.
++     *
++     * @return void
++     */
++    public function keyAction(): void {
++        if(!$this->request->isPost() || !$this->apiCsrfCheck()) {
++            $this->jsonError('Reload the page and try again.', 403);
++            return;
++        }
++        $this->jsonResponse(['key' => StreamKey::createFor(AuthService::currentUser()->id)]);
++    }
++
++    /**
++     * Nginx uses this to check the stream key.  Any response other than a redirect 
++     * rejects the stream.
++     *
++     * @return void
++     */
++    public function publishAction(): void {
++        if(!$this->isFromNginx()) return;
++
++        $userId = StreamKey::findUserId((string)$this->request->get('name'));
++        $user = $userId === null ? false : Users::findById($userId);
++        // Checked each time so that removing the ACL takes effect immediately.
++        if(!$user || $user->deleted || $user->inactive || !$user->hasAcl(self::ACL)) {
++            warning('A live stream was rejected.' . ($user ? " User: {$user->id}" : ''));
++            http_response_code(403);
++            return;
++        }
++
++        // Continues under a different name so that viewers never see the key.
++        $stream = LiveStream::begin($user->id);
++        header('Location: rtmp://127.0.0.1:1936/show/' . $stream->name, true, 302);
++    }
++
++    /**
++     * Nginx uses this when the recording of a stream is ready.
++     *
++     * @return void
++     */
++    public function recordedAction(): void {
++        if(!$this->isFromNginx()) return;
++
++        // Only the name is used, so files outside of the directory are ignored.
++        $file = basename((string)$this->request->get('path'));
++        $stream = LiveStream::findByName((string)$this->request->get('name'));
++        if(!$stream || !str_starts_with($file, $stream->name) || !is_file(ImportRecording::path($file))) return;
++
++        $stream->end();
++        $job = new ImportRecording(['stream_id' => $stream->id, 'file' => $file]);
++        (new QueueManager())->push($job->toPayload());
++    }
++
++    /**
++     * Responds with the address of the current stream.
++     *
++     * @return void
++     */
++    public function statusAction(): void {
++        $this->jsonResponse(['url' => LiveStream::currentFor(AuthService::currentUser()->id)?->playlistUrl()]);
++    }
++}
+diff --git a/app/Controllers/VideoController.php b/app/Controllers/VideoController.php
+index daf03c4..3121ee3 100644
+--- a/app/Controllers/VideoController.php
++++ b/app/Controllers/VideoController.php
+@@ -7,6 +7,7 @@ use App\Models\VODThumbnail;
+ use Core\Lib\FileSystem\Uploads;
+ use Core\Lib\Http\JsonResponse;
+ use Core\Lib\Pagination\Pagination;
++use Core\Router;
+ use Core\Services\AuthService;
+ 
+ /**
+@@ -130,11 +131,13 @@ class VideoController extends Controller {
+         $thumbnails = VODThumbnail::activeForVideos($ids);
+         $conversions = VideoConversion::latestForVideos($ids);
+         $this->view->renderJsx('video.Index', [
++            'canStream' => Router::hasAccess('Stream', 'index'),
+             'pagination' => $pagination->toArray(),
+             'videos' => array_map(fn(Video $video) => [
+                 'id' => $video->id,
+                 'title' => $video->title,
+                 'length' => $video->length,
++                'isLive' => $video->source === Video::LIVE,
+                 'created_at' => $video->created_at,
+                 'thumbnail' => ($thumbnails[$video->id] ?? null)?->url,
+                 'status' => ($conversions[$video->id] ?? null)?->status
+diff --git a/app/Jobs/ImportRecording.php b/app/Jobs/ImportRecording.php
+new file mode 100644
+index 0000000..cae14b7
+--- /dev/null
++++ b/app/Jobs/ImportRecording.php
+@@ -0,0 +1,86 @@
++<?php
++namespace App\Jobs;
++
++use App\Models\LiveStream;
++use App\Models\Video;
++use App\Models\VideoConversion;
++use Core\Lib\Queue\QueueableJobInterface;
++use Core\Lib\Utilities\DateTime;
++use Core\Lib\Utilities\Env;
++
++/**
++ * Turns the recording of a live stream into a video for the user.
++ *
++ * Supported values for $data:
++ *  - stream_id (int): The LiveStream that was recorded.
++ *  - file (string): Name of the file in the recordings directory.
++ */
++class ImportRecording implements QueueableJobInterface {
++    /** Recordings shorter than this many seconds are deleted. */
++    private const int MIN_LENGTH = 5;
++
++    protected array $data;
++    protected int $delayInSeconds;
++    protected int $maxAttempts;
++
++    public function __construct(array $data, int $delayInSeconds = 0, int $maxAttempts = 3) {
++        $this->data = $data;
++        $this->delayInSeconds = $delayInSeconds;
++        $this->maxAttempts = $maxAttempts;
++    }
++
++    public function backoff(): int|array {
++        return [30, 120];
++    }
++
++    public function delay(): int {
++        return $this->delayInSeconds;
++    }
++
++    public function handle(): void {
++        $stream = LiveStream::findById((int)$this->data['stream_id']);
++        $recording = self::path($this->data['file']);
++        if(!$stream || !is_file($recording)) return;
++
++        // Set when an earlier attempt stopped before the recording was deleted.
++        if($stream->video_id === null) {
++            $duration = filesize($recording) > 0 ? Video::durationAsSeconds($recording) : 0;
++            if($duration < self::MIN_LENGTH) {
++                console_info("Recording {$this->data['file']} is too short to keep.");
++                unlink($recording);
++                return;
++            }
++
++            $video = Video::fromRecording($stream, $recording);
++            LiveStream::updateWhere(
++                ['video_id' => $video->id], 
++                ['conditions' => 'id = ?', 'bind' => [$stream->id]]
++            );
++            VideoConversion::start($video);
++        }
++        unlink($recording);
++    }
++
++    public function maxAttempts(): int {
++        return $this->maxAttempts;
++    }
++
++    /**
++     * The full path for a recording.
++     *
++     * @param string $file Name of the file.
++     * @return string The full path.
++     */
++    public static function path(string $file): string {
++        return rtrim(Env::get('S3_BUCKET'), '/') . '/recordings/' . basename($file);
++    }
++
++    public function toPayload(): array {
++        return [
++            'job' => static::class,
++            'data' => $this->data,
++            'available_at' => DateTime::nowPlusSeconds($this->delay()),
++            'max_attempts' => $this->maxAttempts()
++        ];
++    }
++}
+diff --git a/app/Models/LiveStream.php b/app/Models/LiveStream.php
+new file mode 100644
+index 0000000..37f68b9
+--- /dev/null
++++ b/app/Models/LiveStream.php
+@@ -0,0 +1,107 @@
++<?php
++namespace App\Models;
++
++use Core\Lib\Utilities\DateTime;
++use Core\Lib\Utilities\Env;
++use Core\Model;
++use Core\Traits\HasTimestamps;
++
++/**
++ * One broadcast by a user.  The recording becomes a Video after it ends.
++ */
++class LiveStream extends Model {
++    use HasTimestamps;
++
++    /** Seconds without a new segment before a stream is considered to be over. */
++    private const int OFFLINE_AFTER = 30;
++
++    // Fields you don't want saved on form submit
++    public const blackList = ['id', 'user_id', 'name', 'video_id'];
++
++    // Set to name of database table.
++    protected static string $_table = 'live_stream';
++
++    // Fields from your database
++    public ?string $ended_at = null;
++    public int $id;
++    public string $name = '';
++    public int $user_id;
++    public ?int $video_id = null;
++
++    public function beforeSave(): void {
++        $this->timeStamps();
++    }
++
++    /**
++     * Creates a stream for a user.
++     *
++     * @param int $userId The id of the user.
++     * @return self The stream.
++     */
++    public static function begin(int $userId): self {
++        $stream = new self();
++        $stream->user_id = $userId;
++        // Viewers see this name, so it is not related to the user or their key.
++        $stream->name = bin2hex(random_bytes(16));
++        $stream->save();
++        return $stream;
++    }
++
++    /**
++     * Finds the stream that a user is broadcasting.
++     *
++     * @param int $userId The id of the user.
++     * @return self|null The stream, or null if the user is not live.
++     */
++    public static function currentFor(int $userId): ?self {
++        $stream = static::findFirst([
++            'conditions' => 'user_id = ? AND ended_at IS NULL',
++            'bind' => [$userId],
++            'order' => 'id DESC'
++        ]);
++        return $stream && $stream->isLive() ? $stream : null;
++    }
++
++    /**
++     * Records when the stream ended.
++     *
++     * @return void
++     */
++    public function end(): void {
++        static::updateWhere(
++            ['ended_at' => DateTime::timeStamps()], 
++            ['conditions' => 'id = ? AND ended_at IS NULL', 'bind' => [$this->id]]
++        );
++    }
++
++    /**
++     * Finds a stream by its public name.
++     *
++     * @param string $name The name.
++     * @return self|null The stream, or null if it does not exist.
++     */
++    public static function findByName(string $name): ?self {
++        return static::findFirst(['conditions' => 'name = ?', 'bind' => [$name]]) ?: null;
++    }
++
++    /**
++     * Determines if video is being received.  This uses the playlist since Nginx 
++     * can't report that a stream ended if it is stopped.
++     *
++     * @return bool True if live, otherwise false.
++     */
++    private function isLive(): bool {
++        $playlist = rtrim(Env::get('S3_BUCKET'), '/') . "/live/{$this->name}/index.m3u8";
++        clearstatcache(true, $playlist);
++        return is_file($playlist) && time() - filemtime($playlist) < self::OFFLINE_AFTER;
++    }
++
++    /**
++     * The address of the live video.
++     *
++     * @return string The URL.
++     */
++    public function playlistUrl(): string {
++        return "/live/{$this->name}/index.m3u8";
++    }
++}
+diff --git a/app/Models/StreamKey.php b/app/Models/StreamKey.php
+new file mode 100644
+index 0000000..71d4e67
+--- /dev/null
++++ b/app/Models/StreamKey.php
+@@ -0,0 +1,77 @@
++<?php
++namespace App\Models;
++
++use Core\Model;
++use Core\Traits\HasTimestamps;
++
++/**
++ * The private key a user enters in streaming software such as OBS.  Only a hash 
++ * is stored, so a key can't be read from the database or shown again.
++ */
++class StreamKey extends Model {
++    use HasTimestamps;
++
++    // Fields you don't want saved on form submit
++    public const blackList = ['id', 'user_id', 'key_hash'];
++
++    // Never send to the browser
++    public const hidden = ['key_hash'];
++
++    // Set to name of database table.
++    protected static string $_table = 'stream_key';
++
++    // Fields from your database
++    public int $id;
++    public string $key_hash = '';
++    public int $user_id;
++
++    public function beforeSave(): void {
++        $this->timeStamps();
++    }
++
++    /**
++     * Creates a new key for a user.  The previous one stops working.
++     *
++     * @param int $userId The id of the user.
++     * @return string The key, which can't be retrieved later.
++     */
++    public static function createFor(int $userId): string {
++        $key = 'live_' . bin2hex(random_bytes(20));
++        $record = self::forUser($userId) ?? new self();
++        $record->user_id = $userId;
++        $record->key_hash = self::hash($key);
++        $record->save();
++        return $key;
++    }
++
++    /**
++     * Finds the user that a key belongs to.
++     *
++     * @param string $key The key.
++     * @return int|null The id of the user, or null if the key is not valid.
++     */
++    public static function findUserId(#[\SensitiveParameter] string $key): ?int {
++        $record = static::findFirst(['conditions' => 'key_hash = ?', 'bind' => [self::hash($key)]]);
++        return $record ? $record->user_id : null;
++    }
++
++    /**
++     * Finds the record for a user.
++     *
++     * @param int $userId The id of the user.
++     * @return self|null The record, or null if the user does not have a key.
++     */
++    public static function forUser(int $userId): ?self {
++        return static::findFirst(['conditions' => 'user_id = ?', 'bind' => [$userId]]) ?: null;
++    }
++
++    /**
++     * Creates the value to store for a key.
++     *
++     * @param string $key The key.
++     * @return string The hash.
++     */
++    private static function hash(#[\SensitiveParameter] string $key): string {
++        return hash('sha256', $key);
++    }
++}
+diff --git a/app/Models/Video.php b/app/Models/Video.php
+index 076827d..a0d2528 100644
+--- a/app/Models/Video.php
++++ b/app/Models/Video.php
+@@ -1,11 +1,16 @@
+ <?php
+ namespace App\Models;
+ 
++use Console\Shell\Shell;
+ use Core\Lib\FileSystem\Uploads;
+ use Core\Lib\Utilities\Env;
+ use Core\Model;
+ use FFMpeg\FFProbe;
+ use FFMpeg\FFMpeg;
++use DateTimeImmutable;
++use DateTimeZone;
++use RuntimeException;
++use Throwable;
+ use Core\Traits\HasTimestamps;
+ /**
+  * Implements features of the Video class.
+@@ -16,6 +21,10 @@ class Video extends Model {
+     // Fields you don't want saved on form submit
+     public const blackList = ['id', 'deleted'];
+ 
++    // Where a video is from
++    public const LIVE = 'live';
++    public const UPLOAD = 'upload';
++
+     // Fields you want fillable by a form
+     public const whiteList = ['title', 'description'];
+     
+@@ -55,6 +64,7 @@ class Video extends Model {
+     public int $id;
+     public ?string $length = null;
+     public ?string $name = null;
++    public string $source = self::UPLOAD;
+     public ?string $title = null;
+     public ?string $url = null;
+     public int $user_id;
+@@ -76,6 +86,19 @@ class Video extends Model {
+         $this->timeStamps();
+     }
+ 
++    /**
++     * Creates 3 thumbnails from the video and makes the second one active.
++     *
++     * @return void
++     */
++    private function createThumbnails(): void {
++        $path = dirname($this->url) . DS;
++        foreach([5, 10, 15] as $percent) {
++            $name = bin2hex(random_bytes(16)) . '.png';
++            VODThumbnail::thumbnailByPercent($this, $path, $percent, $name, $percent === 10);
++        }
++    }
++
+     public static function dimension(string $path): \FFMpeg\Coordinate\Dimension {
+         $ffprobe = FFProbe::create();
+         return $ffprobe
+@@ -103,6 +126,54 @@ class Video extends Model {
+         return (int) round($duration);
+     }
+ 
++    /**
++     * Creates a video from the recording of a live stream.
++     *
++     * @param LiveStream $stream The stream.
++     * @param string $recording Full path to the recording, which is not changed.
++     * @return self The video.
++     */
++    public static function fromRecording(LiveStream $stream, string $recording): self {
++        // Based on the stream so that another attempt replaces files from this one.
++        $baseName = $stream->name;
++        $path = self::$_uploadPath . $stream->user_id . DS . $baseName . DS;
++
++        $video = new self();
++        $video->source = self::LIVE;
++        $video->user_id = $stream->user_id;
++        $video->name = $baseName . '.mp4';
++        $video->url = $path . $video->name;
++        $started = (new DateTimeImmutable($stream->created_at, new DateTimeZone('UTC')))
++            ->setTimezone(new DateTimeZone(Env::get('TIME_ZONE', 'UTC')));
++        $video->title = 'Live stream ' . $started->format('M j, Y g:i A');
++
++        $file = self::fullPath($video->url);
++        if(!is_dir(dirname($file))) mkdir(dirname($file), 0770, true);
++        try {
++            // Only the container is changed, so this is fast and keeps the quality.
++            Shell::quiet()->forever()->idleTimeout(300)->run([
++                'nice', '-n', '10',
++                'ffmpeg', '-hide_banner', '-nostdin', '-y', '-loglevel', 'error', 
++                '-nostats', '-progress', 'pipe:1',
++                '-i', $recording, 
++                '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy', '-movflags', '+faststart', $file
++            ])->throw();
++
++            $dimension = self::dimension($video->url);
++            $video->width = $dimension->getWidth();
++            $video->height = $dimension->getHeight();
++            $video->length = self::duration($video->url);
++            if(!$video->save()) throw new RuntimeException("Unable to save the video for stream {$stream->id}");
++        } catch(Throwable $e) {
++            if(is_file($file)) unlink($file);
++            @rmdir(dirname($file));
++            throw $e;
++        }
++
++        $video->createThumbnails();
++        return $video;
++    }
++
+     /**
+      * Full path for a file in the media directory.
+      *
+@@ -178,10 +249,6 @@ class Video extends Model {
+         $video->length = self::duration($video->url);
+         $video->save();
+ 
+-        // Generate 3 thumbnails after upload.
+-        VODThumbnail::thumbnailByPercent($video, $path, 5, $uploads->generateUploadFileName('img1.png'));
+-        VODThumbnail::thumbnailByPercent($video, $path, 10, $uploads->generateUploadFileName('img2.png'), true);
+-        VODThumbnail::thumbnailByPercent($video, $path, 15, $uploads->generateUploadFileName('img3.png'));
+-        // die;
++        $video->createThumbnails();
+     }
+ }
+\ No newline at end of file
+diff --git a/app/acl.json b/app/acl.json
+index d7cb169..c24b4f6 100755
+--- a/app/acl.json
++++ b/app/acl.json
+@@ -3,7 +3,8 @@
+         "denied" : {},
+         "Home" : ["*"],
+         "Auth" : ["login", "register", "resetPassword"],
+-        "Restricted" : ["*"]
++        "Restricted" : ["*"],
++        "Stream" : ["done", "publish", "recorded"]
+     },
+     "LoggedIn" : {
+         "denied" : {
+@@ -17,6 +18,10 @@
+         "denied" : {},
+         "Admindashboard" : ["*"]
+     },
++    "Streamer" : {
++        "denied" : {},
++        "Stream" : ["index", "key", "status"]
++    },
+     "DBInspector" : {
+         "denied" : {},
+         "Dbinspector" : ["index", "table", "rows", "migrations"]
+diff --git a/database/migrations/MDT20261228120000CreateLiveStreamTables.php b/database/migrations/MDT20261228120000CreateLiveStreamTables.php
+new file mode 100644
+index 0000000..e63c79b
+--- /dev/null
++++ b/database/migrations/MDT20261228120000CreateLiveStreamTables.php
+@@ -0,0 +1,55 @@
++<?php
++namespace Database\Migrations;
++use Core\Lib\Database\Schema;
++use Core\Lib\Database\Blueprint;
++use Core\Lib\Database\Migration;
++
++/**
++ * Migration class for live streams.
++ */
++class MDT20261228120000CreateLiveStreamTables extends Migration {
++    /**
++     * Performs a migration.
++     *
++     * @return void
++     */
++    public function up(): void {
++        Schema::create('stream_key', function (Blueprint $table) {
++            $table->id();
++            $table->integer('user_id');
++            $table->string('key_hash', 64);
++            $table->timestamps();
++            $table->index('user_id');
++            $table->index('key_hash');
++        });
++
++        Schema::create('live_stream', function (Blueprint $table) {
++            $table->id();
++            $table->integer('user_id');
++            $table->string('name', 64);
++            $table->timestamp('ended_at')->nullable();
++            $table->integer('video_id')->nullable();
++            $table->timestamps();
++            $table->index('user_id');
++            $table->index('name');
++        });
++
++        Schema::table('video', function (Blueprint $table) {
++            // upload or live
++            $table->string('source', 10)->default('upload');
++        });
++    }
++
++    /**
++     * Undo a migration task.
++     *
++     * @return void
++     */
++    public function down(): void {
++        Schema::table('video', function (Blueprint $table) {
++            $table->dropColumns('source');
++        });
++        Schema::dropIfExists('live_stream');
++        Schema::dropIfExists('stream_key');
++    }
++}
+diff --git a/docs/live-streams.md b/docs/live-streams.md
+new file mode 100644
+index 0000000..66783dc
+--- /dev/null
++++ b/docs/live-streams.md
+@@ -0,0 +1,65 @@
++# Live Streams
++Users with the `Streamer` ACL can stream with software such as OBS.  When a stream ends, its recording is converted and added to the user's videos.
++
++## 1. Nginx
++Replace the `rtmp` block, which is usually in `/etc/nginx/rtmp.conf`:
++```nginx
++rtmp {
++    access_log off;
++    notify_method post;
++
++    # Streaming software connects here with a private key.
++    server {
++        listen 1935;
++        chunk_size 4096;
++
++        application live {
++            live on;
++            deny play all;
++            on_publish http://video-server.local/stream/publish;
++        }
++    }
++
++    # Accepted streams continue here with a public name.  Only this server can connect.
++    server {
++        listen 127.0.0.1:1936;
++        chunk_size 4096;
++
++        application show {
++            live on;
++            deny play all;
++
++            hls on;
++            hls_path /srv/media/live;
++            hls_nested on;
++            hls_fragment 2s;
++            hls_playlist_length 12s;
++            hls_cleanup on;
++
++            record all;
++            record_path /srv/media/recordings;
++            record_unique on;
++
++            on_publish_done http://video-server.local/stream/done;
++            on_record_done http://video-server.local/stream/recorded;
++        }
++    }
++}
++```
++
++- Use the address of your site in place of `video-server.local`.  It must resolve to this server.
++- Two applications are used because the live folder would otherwise be named after the private key.
++- Do not use HTTPS for these addresses.  If your site redirects HTTP to HTTPS, exclude `/stream/publish`, `/stream/done`, and `/stream/recorded`.
++
++## 2. Allow a User to Stream
++1. In the admin dashboard, create an ACL named `Streamer`.
++2. Edit the ACLs of the user and select `Streamer`.
++
++Removing the ACL prevents new streams.  It does not stop one that is in progress.
++
++## 3. Stream
++1. Go to Videos, select Go live, and create a key.
++2. In OBS, set the service to Custom, and enter the server and key.
++3. Set the keyframe interval to 2 seconds.
++
++RTMP is not encrypted, so a key can be read by others on the same network.  Create a new key if that happens.
+diff --git a/resources/js/pages/stream/Index.jsx b/resources/js/pages/stream/Index.jsx
+new file mode 100644
+index 0000000..a833837
+--- /dev/null
++++ b/resources/js/pages/stream/Index.jsx
+@@ -0,0 +1,108 @@
++import React, { useEffect, useState } from "react";
++import { apiGet, apiPost, documentTitle, getCsrf, route } from "@chappy/utils";
++import HlsPlayer from "@/components/HlsPlayer";
++
++const POLL_INTERVAL = 5000;
++
++/**
++ * Settings for streaming software and a preview of the current stream.
++ *
++ * @property {boolean} hasKey True if the user has created a stream key.
++ * @property {string} server The address of the server for streaming software.
++ * @property {string|null} url The address of the current stream, or null if the 
++ * user is not live.
++ * @param {InputProps} param0
++ * @returns {JSX.Element} The contents of the view.
++ */
++function Index({ hasKey, server, url: initialUrl = null }) {
++    documentTitle("Go Live");
++    const [url, setUrl] = useState(initialUrl);
++    const [key, setKey] = useState(null);
++    const [exists, setExists] = useState(hasKey);
++    const [busy, setBusy] = useState(false);
++    const [error, setError] = useState(null);
++
++    // Notice when the stream starts and ends.
++    useEffect(() => {
++        const controller = new AbortController();
++        const timer = setInterval(async () => {
++            try {
++                const data = await apiGet(route("stream.status"), { signal: controller.signal });
++                if ("url" in data) setUrl(data.url);
++            } catch {
++                // Try again next time.
++            }
++        }, POLL_INTERVAL);
++        return () => {
++            controller.abort();
++            clearInterval(timer);
++        };
++    }, []);
++
++    const createKey = async () => {
++        if (exists && !window.confirm("Create a new key?  The current one will stop working.")) return;
++        setBusy(true);
++        setError(null);
++        try {
++            const data = await apiPost(route("stream.key"), { csrf_token: getCsrf() });
++            if (!data.key) throw new Error("Your session ended.  Reload the page to sign in.");
++            setKey(data.key);
++            setExists(true);
++        } catch (err) {
++            setError(err.message);
++        } finally {
++            setBusy(false);
++        }
++    };
++
++    return (
++        <div className="row justify-content-center mb-5">
++            <div className="col-lg-10 bg-light p-3">
++                <div className="d-flex justify-content-end">
++                    <a href={route("video.index")} className="btn btn-sm btn-outline-info">Videos</a>
++                </div>
++                <h1 className="text-center">Go Live</h1>
++                <hr />
++                {error && <div className="alert alert-danger" role="alert">{error}</div>}
++                <div className="row g-4">
++                    <div className="col-md-6">
++                        <h2 className="h5">
++                            <span role="status" className={`badge me-2 text-bg-${url ? "danger" : "secondary"}`}>
++                                {url ? "Live" : "Offline"}
++                            </span>
++                            Preview
++                        </h2>
++                        <div className="ratio ratio-16x9 bg-dark rounded">
++                            {url
++                                ? <HlsPlayer key={url} src={url} live />
++                                : <p className="d-flex align-items-center justify-content-center text-white m-0">You are not streaming.</p>
++                            }
++                        </div>
++                        <p className="small text-body-secondary mt-2">
++                            The preview is about 10 seconds behind. When you stop, the recording is added to your videos.
++                        </p>
++                    </div>
++                    <div className="col-md-6">
++                        <h2 className="h5">OBS settings</h2>
++                        <p className="small">In OBS, open Settings, then Stream. Set Service to Custom, and then enter these values.</p>
++                        <label htmlFor="stream-server" className="form-label">Server</label>
++                        <input id="stream-server" className="form-control mb-3" readOnly value={server} onFocus={(e) => e.target.select()} />
++
++                        <label htmlFor="stream-key" className="form-label">Stream key</label>
++                        <input id="stream-key" className="form-control mb-2" readOnly onFocus={(e) => e.target.select()}
++                            value={key ?? ""} placeholder={exists ? "Hidden. Create a new key if you lost it." : "Create a key to get started."} />
++                        {key && (
++                            <div className="alert alert-warning py-2">
++                                Copy this key now. It won&apos;t be shown again. Anyone who has it can stream as you.
++                            </div>
++                        )}
++                        <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={createKey}>
++                            {exists ? "Create a new key" : "Create a key"}
++                        </button>
++                    </div>
++                </div>
++            </div>
++        </div>
++    );
++}
++export default Index;
+diff --git a/resources/js/pages/video/Index.jsx b/resources/js/pages/video/Index.jsx
+index 441db18..daa0445 100644
+--- a/resources/js/pages/video/Index.jsx
++++ b/resources/js/pages/video/Index.jsx
+@@ -32,6 +32,7 @@ function VideoCard({ deleting, onDelete, video }) {
+                 <p className="card-text small text-body-secondary mb-2">
+                     {video.length} &middot; {timeAgo(video.created_at)}
+                 </p>
++                {video.isLive && <span className="badge text-bg-dark me-1">Live stream</span>}
+                 <span className={`badge text-bg-${status.color}`}>{status.label}</span>
+             </div>
+             <div className="card-footer d-flex justify-content-between">
+@@ -50,12 +51,13 @@ function VideoCard({ deleting, onDelete, video }) {
+ /**
+  * Lists the videos that belong to the user.
+  *
++ * @property {boolean} canStream True if the user can go live.
+  * @property {object} pagination Information for page links.
+  * @property {Array<object>} videos The videos on this page.
+  * @param {InputProps} param0
+  * @returns {JSX.Element} The list of videos.
+  */
+-function Index({ pagination, videos }) {
++function Index({ canStream = false, pagination, videos }) {
+     documentTitle("Video Center");
+     const [deleting, setDeleting] = useState(null);
+     const [error, setError] = useState(null);
+@@ -82,6 +84,11 @@ function Index({ pagination, videos }) {
+                 <a href={route("video.upload")} className="btn btn-primary btn-sm ms-3">
+                     <i className="fa fa-camera"></i> Upload Video
+                 </a>
++                {canStream && (
++                    <a href={route("stream.index")} className="btn btn-outline-danger btn-sm ms-2">
++                        <i className="fa fa-video-camera"></i> Go live
++                    </a>
++                )}
+             </h1>
+             {error && <div className="alert alert-danger" role="alert">{error}</div>}
+             {videos.length === 0
+diff --git a/resources/js/tests/view/streamindex.test.jsx b/resources/js/tests/view/streamindex.test.jsx
+new file mode 100644
+index 0000000..f527bc1
+--- /dev/null
++++ b/resources/js/tests/view/streamindex.test.jsx
+@@ -0,0 +1,57 @@
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import { act, fireEvent, render, screen } from "@testing-library/react";
++
++const { apiGet, apiPost } = vi.hoisted(() => ({ apiGet: vi.fn(), apiPost: vi.fn() }));
++vi.mock("@chappy/utils", () => ({
++    apiGet,
++    apiPost,
++    documentTitle: () => {},
++    getCsrf: () => "token",
++    route: (path) => `/${path.replace(".", "/")}`,
++}));
++vi.mock("@/components/HlsPlayer", () => ({ default: ({ src }) => <div data-testid="player">{src}</div> }));
++
++import Index from "@/pages/stream/Index";
++
++const wait = (ms) => act(() => vi.advanceTimersByTimeAsync(ms));
++const show = (hasKey = false) => render(<Index hasKey={hasKey} server="rtmp://example.test/live" url={null} />);
++
++describe("Go live", () => {
++    beforeEach(() => vi.useFakeTimers());
++    afterEach(() => {
++        vi.useRealTimers();
++        vi.restoreAllMocks();
++        apiGet.mockReset();
++        apiPost.mockReset();
++    });
++
++    it("shows the preview while the user is live", async () => {
++        apiGet.mockResolvedValueOnce({ url: "/live/a/index.m3u8" });
++        apiGet.mockResolvedValueOnce({ url: null });
++        show();
++        expect(screen.getByRole("status").textContent).toBe("Offline");
++        await wait(5000);
++        expect(screen.getByRole("status").textContent).toBe("Live");
++        expect(screen.getByTestId("player").textContent).toBe("/live/a/index.m3u8");
++        await wait(5000);
++        expect(screen.queryByTestId("player")).toBeNull();
++    });
++
++    it("creates the first key without asking", async () => {
++        const confirm = vi.spyOn(window, "confirm");
++        apiPost.mockResolvedValueOnce({ key: "live_abc" });
++        show();
++        fireEvent.click(screen.getByText("Create a key"));
++        await wait(0);
++        expect(confirm).not.toHaveBeenCalled();
++        expect(screen.getByLabelText("Stream key").value).toBe("live_abc");
++        expect(screen.getByText(/won't be shown again/)).toBeTruthy();
++    });
++
++    it("asks before replacing a key", () => {
++        vi.spyOn(window, "confirm").mockReturnValue(false);
++        show(true);
++        fireEvent.click(screen.getByText("Create a new key"));
++        expect(apiPost).not.toHaveBeenCalled();
++    });
++});
