@@ -4,7 +4,7 @@
         "Home" : ["*"],
         "Auth" : ["login", "register", "resetPassword"],
         "Restricted" : ["*"],
-        "Stream" : ["done", "publish", "recorded"],
+        "Stream" : ["done", "publish", "recorded", "update"],
         "Video" : ["watch"]
     },
     "LoggedIn" : {

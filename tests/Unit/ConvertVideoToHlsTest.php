@@ -44,6 +44,15 @@ class ConvertVideoToHlsTest extends TestCase {
         $this->assertNotContains('-c:a', $command);
     }
 
+    public function test_estimate_includes_every_size(): void {
+        // 480p is 1400 kbps of video and 128 of audio, plus 10 percent.
+        $this->assertSame(12606000, ConvertVideoToHls::estimate(480, 60));
+        $this->assertGreaterThan(
+            ConvertVideoToHls::estimate(480, 60) * 4, 
+            ConvertVideoToHls::estimate(1080, 60)
+        );
+    }
+
     public function test_progress_uses_latest_value(): void {
         $output = "out_time_us=N/A\nprogress=continue\nout_time_us=1000000\nout_time_us=5000000\nprogress=continue\n";
         $this->assertSame(50, ConvertVideoToHls::progress($output, 10));

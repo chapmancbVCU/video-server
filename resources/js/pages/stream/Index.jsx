@@ -8,13 +8,15 @@ const POLL_INTERVAL = 5000;
  * Settings for streaming software and a preview of the current stream.
  *
  * @property {boolean} hasKey True if the user has created a stream key.
+ * @property {number} maxHours How long a stream can be.
+ * @property {string|null} problem Why the user can't start a stream.
  * @property {string} server The address of the server for streaming software.
  * @property {object|null} stream The current stream, or null if the user is not 
  * live.
  * @param {InputProps} param0
  * @returns {JSX.Element} The contents of the view.
  */
-function Index({ hasKey, server, stream: initialStream = null }) {
+function Index({ hasKey, maxHours, problem = null, server, stream: initialStream = null }) {
     documentTitle("Go Live");
     const [stream, setStream] = useState(initialStream);
     const [key, setKey] = useState(null);
@@ -68,6 +70,7 @@ function Index({ hasKey, server, stream: initialStream = null }) {
                 <h1 className="text-center">Go Live</h1>
                 <hr />
                 {error && <div className="alert alert-danger" role="alert">{error}</div>}
+                {problem && !stream && <div className="alert alert-warning">{problem}</div>}
                 <div className="row g-4">
                     <div className="col-md-6">
                         <h2 className="h5">
@@ -84,6 +87,7 @@ function Index({ hasKey, server, stream: initialStream = null }) {
                         </div>
                         <p className="small text-body-secondary mt-2">
                             The preview is about 10 seconds behind. When you stop, the recording is added to your videos.
+                            Streams can be up to {maxHours} hours.
                         </p>
                     </div>
                     <div className="col-md-6">

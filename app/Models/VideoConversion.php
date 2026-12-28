@@ -35,6 +35,7 @@ class VideoConversion extends Model {
     protected static string $_table = 'video_conversion';
 
     // Fields from your database
+    public ?int $bytes = null;
     public int $id;
     public string $media = '';
     public int $progress = 0;
@@ -87,10 +88,11 @@ class VideoConversion extends Model {
     /**
      * Marks the conversion as complete.
      *
+     * @param int $bytes Size of the converted files.
      * @return bool False if it was cancelled.
      */
-    public function complete(): bool {
-        return $this->changeStatus(self::COMPLETE, [self::RUNNING], ['progress' => 100]);
+    public function complete(int $bytes): bool {
+        return $this->changeStatus(self::COMPLETE, [self::RUNNING], ['progress' => 100, 'bytes' => $bytes]);
     }
 
     /**

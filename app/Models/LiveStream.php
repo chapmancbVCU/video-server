@@ -16,6 +16,9 @@ class LiveStream extends Model {
     /** Number of seconds that a link for watching works. */
     private const int URL_LIFETIME = 43200;
 
+    /** Seconds to wait after a stream that was too long.  OBS reconnects on its own. */
+    private const int WAIT_AFTER_LIMIT = 900;
+
     /** Seconds without a new segment before a stream is considered to be over. */
     private const int OFFLINE_AFTER = 30;
 
@@ -29,6 +32,7 @@ class LiveStream extends Model {
     public ?string $ended_at = null;
     public int $id;
     public string $name = '';
+    public int $reached_limit = 0;
     public int $user_id;
     public ?int $video_id = null;
 
@@ -79,6 +83,16 @@ class LiveStream extends Model {
     }
 
     /**
+     * Records that the stream was stopped for being too long.
+     *
+     * @return void
+     */
+    public function endAtLimit(): void {
+        $this->end();
+        static::updateWhere(['reached_limit' => 1], ['conditions' => 'id = ?', 'bind' => [$this->id]]);
+    }
+
+    /**
      * Finds a stream by its public name.
      *
      * @param string $name The name.
@@ -118,6 +132,32 @@ class LiveStream extends Model {
      */
     public function playbackUrl(): ?string {
         return SignedUrl::create('live', $this->name, 'index.m3u8', self::URL_LIFETIME);
+    }
+
+    /**
+     * Finds the most recent stream for a user.
+     *
+     * @param int $userId The id of the user.
+     * @return self|null The stream, or null if there is none.
+     */
+    public static function latestFor(int $userId): ?self {
+        return static::findFirst([
+            'conditions' => 'user_id = ?',
+            'bind' => [$userId],
+            'order' => 'id DESC'
+        ]) ?: null;
+    }
+
+    /**
+     * Determines if the user has to wait because their last stream was too long.
+     *
+     * @param int $userId The id of the user.
+     * @return bool True if the user has to wait, otherwise false.
+     */
+    public static function mustWait(int $userId): bool {
+        $stream = self::latestFor($userId);
+        return $stream !== null && $stream->reached_limit === 1
+            && $stream->ended_at > DateTime::nowPlusSeconds(-self::WAIT_AFTER_LIMIT);
     }
 
     /**

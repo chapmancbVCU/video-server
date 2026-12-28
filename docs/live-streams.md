@@ -17,6 +17,10 @@ rtmp {
             live on;
             deny play all;
             on_publish http://video-server.local/stream/publish;
+
+            # Enforces limits during a stream.  An error response ends the stream.
+            on_update http://video-server.local/stream/update;
+            notify_update_timeout 30s;
         }
     }
 
@@ -49,7 +53,7 @@ rtmp {
 
 - Use the address of your site in place of `video-server.local`.  It must resolve to this server.
 - Two applications are used because the live folder would otherwise be named after the private key.
-- Do not use HTTPS for these addresses.  If your site redirects HTTP to HTTPS, exclude `/stream/publish`, `/stream/done`, and `/stream/recorded`.
+- Do not use HTTPS for these addresses.  If your site redirects HTTP to HTTPS, exclude `/stream/publish`, `/stream/update`, `/stream/done`, and `/stream/recorded`.
 
 Then replace the `location` for `/live/` in the configuration for your site.  Remove the old one, or anyone will be able to watch live streams:
 ```nginx
@@ -73,7 +77,7 @@ Use the value of `VOD_SECRET` from your `.env` file in place of `YOUR_SECRET`, t
 1. In the admin dashboard, create an ACL named `Streamer`.
 2. Edit the ACLs of the user and select `Streamer`.
 
-Removing the ACL prevents new streams.  It does not stop one that is in progress.
+Removing the ACL, or replacing the user's key, also ends a stream that is in progress within 30 seconds.
 
 ## 3. Who Can Watch
 | Content | Who can watch |
@@ -86,7 +90,21 @@ Recordings of live streams are private until the owner edits the video and makes
 
 A link to a live stream works for 12 hours.  A user who logs out can use a link they already have until then.
 
-## 4. Stream
+## 4. Limits
+Set these in your `.env` file:
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `USER_STORAGE_GB` | 20 | Space for each user, including original videos, converted files, and recordings |
+| `MAX_STREAM_HOURS` | 4 | How long a stream can be |
+| `MIN_FREE_GB` | 5 | Space to keep available on the disk |
+
+- Limits are checked every 30 seconds during a stream.  The recording is kept when a stream is stopped.
+- After a stream reaches the time limit, the user has to wait 15 minutes since OBS reconnects on its own.
+- A user can go over their limit by the size of the files being converted.
+- Streams end if PHP can't respond, such as when PHP-FPM is restarted.
+
+## 5. Stream
 1. Go to Videos, select Go live, and create a key.
 2. In OBS, set the service to Custom, and enter the server and key.
 3. Set the keyframe interval to 2 seconds.

@@ -5,21 +5,26 @@ use App\Jobs\ImportRecording;
 use App\Models\LiveStream;
 use App\Models\StreamKey;
 use App\Models\Users;
+use App\Services\MediaStorage;
 use Core\Controller;
 use Core\Lib\Http\JsonResponse;
 use Core\Lib\Queue\QueueManager;
+use Core\Lib\Utilities\DateTime;
 use Core\Lib\Utilities\Env;
 use Core\Services\AuthService;
 
 /**
- * Supports live streams.  Users need the Streamer ACL.  Nginx uses publish, done, 
- * and recorded.  See docs/live-streams.md.
+ * Supports live streams.  Users need the Streamer ACL.  Nginx uses publish, 
+ * update, done, and recorded.  See docs/live-streams.md.
  */
 class StreamController extends Controller {
     use JsonResponse;
 
     /** The ACL that allows a user to stream. */
     public const ACL = 'Streamer';
+
+    /** Space needed to start a stream, which is about 15 minutes. */
+    private const int MIN_SPACE = 536870912;
 
     /**
      * Nginx uses this when a stream ends.
@@ -40,6 +45,8 @@ class StreamController extends Controller {
         $user = AuthService::currentUser();
         $this->view->renderJsx('stream.Index', [
             'hasKey' => StreamKey::forUser($user->id) !== null,
+            'maxHours' => round(MediaStorage::maxStreamLength() / 3600, 1),
+            'problem' => self::problem($user->id),
             'server' => 'rtmp://' . parse_url(Env::get('APP_DOMAIN'), PHP_URL_HOST) . '/live',
             'stream' => LiveStream::currentFor($user->id)?->summary()
         ]);
@@ -76,6 +83,19 @@ class StreamController extends Controller {
     }
 
     /**
+     * Checks if there is anything that prevents a user from starting a stream.
+     *
+     * @param int $userId The id of the user.
+     * @return string|null A message for the user, or null if there is not.
+     */
+    private static function problem(int $userId): ?string {
+        if(LiveStream::mustWait($userId)) {
+            return 'Your last stream reached the time limit.  You can stream again in a few minutes.';
+        }
+        return MediaStorage::problem($userId, self::MIN_SPACE);
+    }
+
+    /**
      * Nginx uses this to check the stream key.  Any response other than a redirect 
      * rejects the stream.
      *
@@ -84,11 +104,10 @@ class StreamController extends Controller {
     public function publishAction(): void {
         if(!$this->isFromNginx()) return;
 
-        $userId = StreamKey::findUserId((string)$this->request->get('name'));
-        $user = $userId === null ? false : Users::findById($userId);
-        // Checked each time so that removing the ACL takes effect immediately.
-        if(!$user || $user->deleted || $user->inactive || !$user->hasAcl(self::ACL)) {
-            warning('A live stream was rejected.' . ($user ? " User: {$user->id}" : ''));
+        $user = $this->streamer();
+        $problem = $user ? self::problem($user->id) : 'The key is not valid or the user is not allowed to stream.';
+        if($problem !== null) {
+            warning("A live stream was rejected.  {$problem}" . ($user ? "  User: {$user->id}" : ''));
             http_response_code(403);
             return;
         }
@@ -123,6 +142,49 @@ class StreamController extends Controller {
      */
     public function statusAction(): void {
         $this->jsonResponse(['stream' => LiveStream::currentFor(AuthService::currentUser()->id)?->summary()]);
+    }
+
+    /**
+     * Finds the user for the stream key that Nginx sent.
+     *
+     * @return Users|null The user, or null if the key is not valid or the user is 
+     * not allowed to stream.
+     */
+    private function streamer(): ?Users {
+        $userId = StreamKey::findUserId((string)$this->request->get('name'));
+        $user = $userId === null ? false : Users::findById($userId);
+        $isAllowed = $user && !$user->deleted && !$user->inactive && $user->hasAcl(self::ACL);
+        return $isAllowed ? $user : null;
+    }
+
+    /**
+     * Nginx uses this regularly during a stream.  An error response ends it, and 
+     * the recording is kept.
+     *
+     * @return void
+     */
+    public function updateAction(): void {
+        if(!$this->isFromNginx()) return;
+
+        // Also ends the stream when the key is replaced or the ACL is removed.
+        $user = $this->streamer();
+        $stream = $user ? LiveStream::latestFor($user->id) : null;
+        if(!$stream) {
+            http_response_code(403);
+            return;
+        }
+
+        if($stream->created_at < DateTime::nowPlusSeconds(-MediaStorage::maxStreamLength())) {
+            $stream->endAtLimit();
+            $reason = 'It reached the time limit.';
+        } else {
+            $reason = MediaStorage::problem($user->id);
+        }
+
+        if($reason !== null) {
+            warning("Live stream {$stream->id} was stopped.  {$reason}");
+            http_response_code(403);
+        }
     }
 
     /**

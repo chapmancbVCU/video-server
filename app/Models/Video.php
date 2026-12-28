@@ -58,6 +58,7 @@ class Video extends Model {
     protected static string $_uploadPath =  'uploads' . DS. "user_";
     
     // Fields from your database
+    public ?int $bytes = null;
     public int $deleted = 0;
     public ?string $description = null;
     public int $height = 0;

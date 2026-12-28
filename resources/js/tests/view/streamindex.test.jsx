@@ -41,6 +41,11 @@ describe("Go live", () => {
         expect(screen.queryByTestId("player")).toBeNull();
     });
 
+    it("explains why the user can't stream", () => {
+        render(<Index hasKey maxHours={4} problem="You do not have enough storage." server="rtmp://example.test/live" />);
+        expect(screen.getByText("You do not have enough storage.")).toBeTruthy();
+    });
+
     it("creates the first key without asking", async () => {
         const confirm = vi.spyOn(window, "confirm");
         apiPost.mockResolvedValueOnce({ key: "live_abc" });

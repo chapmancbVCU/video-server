@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { apiPost, asset, documentTitle, getCsrf, route, timeAgo } from "@chappy/utils";
+import StorageMeter from "@/components/StorageMeter";
 import Pagination, { PaginationSummary } from "@chappy/components/Pagination";
 
 const STATUSES = {
@@ -54,11 +55,12 @@ function VideoCard({ deleting, onDelete, video }) {
  *
  * @property {boolean} canStream True if the user can go live.
  * @property {object} pagination Information for page links.
+ * @property {object} storage The space that is used and allowed.
  * @property {Array<object>} videos The videos on this page.
  * @param {InputProps} param0
  * @returns {JSX.Element} The list of videos.
  */
-function Index({ canStream = false, pagination, videos }) {
+function Index({ canStream = false, pagination, storage, videos }) {
     documentTitle("Video Center");
     const [deleting, setDeleting] = useState(null);
     const [error, setError] = useState(null);
@@ -92,6 +94,7 @@ function Index({ canStream = false, pagination, videos }) {
                 )}
             </h1>
             {error && <div className="alert alert-danger" role="alert">{error}</div>}
+            {storage && <StorageMeter storage={storage} />}
             {videos.length === 0
                 ? <p className="text-center">You don&apos;t have any videos yet.</p>
                 : (

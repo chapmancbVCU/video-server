@@ -3,6 +3,7 @@ namespace App\Jobs;
 
 use App\Models\Video;
 use App\Models\VideoConversion;
+use App\Services\MediaStorage;
 use Console\Shell\Shell;
 use Core\Lib\Queue\QueueableJobInterface;
 use Core\Lib\Utilities\DateTime;
@@ -64,10 +65,7 @@ class ConvertVideoToHls implements QueueableJobInterface {
      * @return array The command.
      */
     public static function command(string $input, int $size, bool $hasAudio): array {
-        $sizes = array_filter(self::SIZES, fn(int $height) => $height <= $size, ARRAY_FILTER_USE_KEY);
-        // Videos smaller than every size keep their own.
-        if($sizes === []) $sizes = [max(2, $size - $size % 2) => 800];
-
+        $sizes = self::sizes($size);
         $filters = ['[0:v:0]split=' . count($sizes) . implode('', array_map(fn($i) => "[in{$i}]", range(0, count($sizes) - 1)))];
         $outputs = $variants = [];
         foreach(array_keys($sizes) as $i => $height) {
@@ -120,6 +118,11 @@ class ConvertVideoToHls implements QueueableJobInterface {
      */
     private function convert(VideoConversion $conversion, string $input, string $directory): bool {
         $details = self::probe($input);
+        $needed = self::estimate($details['size'], $details['duration']);
+        if(MediaStorage::free() < $needed) {
+            throw new RuntimeException('There is not enough space on the disk to convert ' . $input);
+        }
+
         $process = Shell::path($directory)
             ->forever()
             ->idleTimeout(self::IDLE_TIMEOUT)
@@ -135,6 +138,10 @@ class ConvertVideoToHls implements QueueableJobInterface {
                 if(!$conversion->updateProgress($progress)) {
                     $process->stop();
                     return false;
+                }
+                if(MediaStorage::free() < 0) {
+                    $process->stop();
+                    throw new RuntimeException('Conversion was stopped because the disk is low on space.');
                 }
             }
             usleep(250000);
@@ -177,6 +184,20 @@ class ConvertVideoToHls implements QueueableJobInterface {
         @rmdir($directory);
     }
 
+    /**
+     * Estimates the most space that the converted files will use.
+     *
+     * @param int $size The shorter side of the original in pixels.
+     * @param float $duration Length of the video in seconds.
+     * @return int The number of bytes.
+     */
+    public static function estimate(int $size, float $duration): int {
+        $sizes = self::sizes($size);
+        // 128 is for audio.  The rest allows for the video format.
+        $kilobits = array_sum($sizes) + count($sizes) * 128;
+        return (int)($kilobits * 1000 / 8 * $duration * 1.1);
+    }
+
     public function handle(): void {
         $conversion = VideoConversion::findById((int)$this->data['conversion_id']);
         if(!$conversion) return;
@@ -213,7 +234,7 @@ class ConvertVideoToHls implements QueueableJobInterface {
         }
 
         // The user may have cancelled at the last moment.
-        if(!$conversion->complete()) self::deleteDirectory($directory);
+        if(!$conversion->complete(MediaStorage::size($directory))) self::deleteDirectory($directory);
     }
 
     public function maxAttempts(): int {
@@ -259,6 +280,18 @@ class ConvertVideoToHls implements QueueableJobInterface {
         if($duration <= 0 || !preg_match_all('/^out_time_us=(\d+)/m', $output, $matches)) return null;
         // 100 is only used after the files are ready.
         return min(99, (int)(end($matches[1]) / 1000000 / $duration * 100));
+    }
+
+    /**
+     * Chooses the sizes for a video.
+     *
+     * @param int $size The shorter side of the original in pixels.
+     * @return array<int,int> The bitrate in kbps with the size as the key.
+     */
+    private static function sizes(int $size): array {
+        $sizes = array_filter(self::SIZES, fn(int $height) => $height <= $size, ARRAY_FILTER_USE_KEY);
+        // Videos smaller than every size keep their own.
+        return $sizes !== [] ? $sizes : [max(2, $size - $size % 2) => 800];
     }
 
     public function toPayload(): array {

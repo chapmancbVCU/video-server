@@ -4,9 +4,11 @@ namespace App\Jobs;
 use App\Models\LiveStream;
 use App\Models\Video;
 use App\Models\VideoConversion;
+use App\Services\MediaStorage;
 use Core\Lib\Queue\QueueableJobInterface;
 use Core\Lib\Utilities\DateTime;
 use Core\Lib\Utilities\Env;
+use RuntimeException;
 
 /**
  * Turns the recording of a live stream into a video for the user.
@@ -49,6 +51,11 @@ class ImportRecording implements QueueableJobInterface {
                 console_info("Recording {$this->data['file']} is too short to keep.");
                 unlink($recording);
                 return;
+            }
+
+            // The recording is kept, so the job can be retried after making space.
+            if(MediaStorage::free() < filesize($recording)) {
+                throw new RuntimeException("There is not enough space on the disk to import {$this->data['file']}");
             }
 
             $video = Video::fromRecording($stream, $recording);

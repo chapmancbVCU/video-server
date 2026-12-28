@@ -4,6 +4,7 @@ use Core\Controller;
 use App\Models\Video;
 use App\Models\VideoConversion;
 use App\Models\VODThumbnail;
+use App\Services\MediaStorage;
 use Core\Lib\FileSystem\Uploads;
 use Core\Lib\Http\JsonResponse;
 use Core\Lib\Pagination\Pagination;
@@ -137,6 +138,7 @@ class VideoController extends Controller {
         $this->view->renderJsx('video.Index', [
             'canStream' => Router::hasAccess('Stream', 'index'),
             'pagination' => $pagination->toArray(),
+            'storage' => MediaStorage::summary($user->id),
             'videos' => array_map(fn(Video $video) => [
                 'id' => $video->id,
                 'title' => $video->title,
@@ -221,7 +223,11 @@ class VideoController extends Controller {
             );
 
             // Messages about files that are not allowed are added by handleUpload.
-            if($upload && $upload->validates() === true) {
+            $isValid = $upload && $upload->validates() === true;
+            $problem = $isValid ? MediaStorage::problem($user->id, (int)$upload->getFiles()[0]['size']) : null;
+            if($problem !== null) $video->addErrorMessage($problem);
+
+            if($isValid && $problem === null) {
                 Video::uploadFile($video, $user->id, $upload);
                 VideoConversion::start($video);
                 redirect('video.create', [$video->id]);
@@ -232,7 +238,8 @@ class VideoController extends Controller {
 
         $props = [
             'video' => $video,
-            'errors' => $video->getErrorMessages()
+            'errors' => $video->getErrorMessages(),
+            'storage' => MediaStorage::summary($user->id)
         ];
         $this->view->renderJsx('video.Upload', $props);
     }
