@@ -2,18 +2,80 @@
 namespace App\Controllers;
 use Core\Controller;
 use App\Models\Video;
+use App\Models\VideoConversion;
 use App\Models\VODThumbnail;
 use Core\Lib\FileSystem\Uploads;
+use Core\Lib\Http\JsonResponse;
 use Core\Services\AuthService;
 
 /**
  * Undocumented class
  */
 class VideoController extends Controller {
+    use JsonResponse;
+
+    /**
+     * Cancels the conversion of a video.
+     *
+     * @param int $video_id The id of the video.
+     * @return void
+     */
+    public function cancelAction(int $video_id): void {
+        $this->changeConversion($video_id, function(Video $video): ?VideoConversion {
+            VideoConversion::latest($video->id)?->cancel();
+            return VideoConversion::latest($video->id);
+        });
+    }
+
+    /**
+     * Performs an operation for a video that belongs to the current user and 
+     * responds with the status of its conversion.
+     *
+     * @param int $video_id The id of the video.
+     * @param callable $operation Receives the video and returns the conversion.
+     * @return void
+     */
+    private function changeConversion(int $video_id, callable $operation): void {
+        if(!$this->request->isPost() || !$this->apiCsrfCheck()) {
+            $this->jsonError('Reload the page and try again.', 403);
+            return;
+        }
+        $video = $this->ownedVideo($video_id);
+        if(!$video) {
+            $this->jsonError('Video not found.', 404);
+            return;
+        }
+        $this->jsonResponse(['conversion' => $operation($video)?->summary()]);
+    }
+
+    /**
+     * Responds with the status of the conversion of a video.
+     *
+     * @param int $video_id The id of the video.
+     * @return void
+     */
+    public function conversionAction(int $video_id): void {
+        $video = $this->ownedVideo($video_id);
+        if(!$video) {
+            $this->jsonError('Video not found.', 404);
+            return;
+        }
+        $this->jsonResponse(['conversion' => VideoConversion::latest($video->id)?->summary()]);
+    }
+
+    /**
+     * Converts a video that has not been converted.
+     *
+     * @param int $video_id The id of the video.
+     * @return void
+     */
+    public function convertAction(int $video_id): void {
+        $this->changeConversion($video_id, fn(Video $video) => VideoConversion::start($video));
+    }
+
     public function createAction(int $video_id): void {
-        $video = Video::findById($video_id);
-        $user = AuthService::currentUser();
-        if(!$video || !$user || $video->user_id !== $user->id) {
+        $video = $this->ownedVideo($video_id);
+        if(!$video) {
             redirect('video.index');
             return;
         }
@@ -28,6 +90,7 @@ class VideoController extends Controller {
         $thumbnails = VODThumbnail::findByVideoId($video->id);
         $props = [
             'activeThumbnail' => VODThumbnail::findActiveThumbnail($video),
+            'conversion' => VideoConversion::latest($video->id)?->summary(),
             'errors' => $video->getErrorMessages(),
             'thumbnails' => $thumbnails,
             'video' => $video,
@@ -51,6 +114,19 @@ class VideoController extends Controller {
         $this->view->setLayout('default');
     }
 
+    /**
+     * Finds a video that belongs to the current user.
+     *
+     * @param int $video_id The id of the video.
+     * @return Video|null The video, or null if it doesn't exist or belongs to 
+     * someone else.
+     */
+    private function ownedVideo(int $video_id): ?Video {
+        $video = Video::findById($video_id);
+        $user = AuthService::currentUser();
+        return $video && $user && $video->user_id === $user->id ? $video : null;
+    }
+
     public function uploadAction(): void {
         $video = new Video();
         $user = AuthService::currentUser();
@@ -67,6 +143,7 @@ class VideoController extends Controller {
 
             if($upload) {
                 Video::uploadFile($video, $user->id, $upload);
+                VideoConversion::start($video);
                 redirect('video.create', [$video->id]);
             }
             

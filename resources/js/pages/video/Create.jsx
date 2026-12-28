@@ -9,9 +9,9 @@ import {
     TextArea,
     asset
 } from "@chappy/utils";
+import VideoConversion from "@/components/VideoConversion";
 
-
-function Create({ activeThumbnail, errors, thumbnails, video }) {
+function Create({ activeThumbnail, conversion, errors, thumbnails, video }) {
     documentTitle('Video Update');
     const thumbnailUrl = activeThumbnail
     ? asset('media/' + activeThumbnail.url, true)
@@ -52,6 +52,7 @@ function Create({ activeThumbnail, errors, thumbnails, video }) {
                             loading="lazy"
                         />
                     )}
+                    <VideoConversion videoId={video.id} initial={conversion} />
                     <hr />
                     <div className="col-md-12 text-end">
                         <SubmitTag label={"Update"} inputAttrs={{className: 'btn btn-primary'}}/>
