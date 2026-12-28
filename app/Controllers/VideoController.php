@@ -80,11 +80,8 @@ class VideoController extends Controller {
         
         if($this->request->isPost()) {
             $this->request->csrfCheck();
-            $video->assign($this->request->get(), Video::whiteList, Video::WHITELIST);
-            // The request encodes characters such as quotes.  React does this when 
-            // it displays them, so store the original text.
-            $video->title = html_entity_decode((string)$video->title, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-            $video->description = html_entity_decode((string)$video->description, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            // React escapes text when it is displayed, so save it as it was typed.
+            $video->assign($this->request->raw(), Video::whiteList, Video::WHITELIST);
             // Anything other than public or private leaves it unchanged.
             $visibility = $this->request->get('visibility');
             if($visibility === 'public') $video->is_public = 1;
