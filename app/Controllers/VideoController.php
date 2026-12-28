@@ -84,6 +84,10 @@ class VideoController extends Controller {
             // it displays them, so store the original text.
             $video->title = html_entity_decode((string)$video->title, ENT_QUOTES | ENT_HTML5, 'UTF-8');
             $video->description = html_entity_decode((string)$video->description, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            // Anything other than public or private leaves it unchanged.
+            $visibility = $this->request->get('visibility');
+            if($visibility === 'public') $video->is_public = 1;
+            if($visibility === 'private') $video->is_public = 0;
             if($this->updateThumbnail($video) && $video->save()) {
                 redirect('video.create', [$video->id]);
             }
@@ -138,6 +142,7 @@ class VideoController extends Controller {
                 'title' => $video->title,
                 'length' => $video->length,
                 'isLive' => $video->source === Video::LIVE,
+                'isPublic' => (bool)$video->is_public,
                 'created_at' => $video->created_at,
                 'thumbnail' => ($thumbnails[$video->id] ?? null)?->url,
                 'status' => ($conversions[$video->id] ?? null)?->status
@@ -233,14 +238,18 @@ class VideoController extends Controller {
     }
 
     /**
-     * Displays a video that has been converted.  Anyone can use this.
+     * Displays a video that has been converted.  Anyone can watch public videos, 
+     * and only the owner can watch private ones.
      *
      * @param int $video_id The id of the video.
      * @return void
      */
     public function watchAction(int $video_id): void {
         $video = Video::findById($video_id);
-        $conversion = $video ? VideoConversion::completeFor($video->id) : null;
+        $isOwner = $video && $this->ownedVideo($video->id) !== null;
+        $conversion = $video && ($video->is_public || $isOwner) 
+            ? VideoConversion::completeFor($video->id) 
+            : null;
         if(!$conversion) {
             flashMessage('info', 'That video is not available.');
             redirect('home.index');
@@ -249,12 +258,13 @@ class VideoController extends Controller {
 
         // Only what the page needs since anyone can see it.
         $this->view->renderJsx('video.Watch', [
-            'canEdit' => $this->ownedVideo($video->id) !== null,
+            'canEdit' => $isOwner,
             'url' => $conversion->playbackUrl(),
             'video' => [
                 'id' => $video->id,
                 'title' => $video->title,
                 'description' => $video->description,
+                'isPublic' => (bool)$video->is_public,
                 'created_at' => $video->created_at
             ]
         ]);

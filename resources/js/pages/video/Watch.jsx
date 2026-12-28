@@ -26,7 +26,10 @@ function Watch({ canEdit, url, video }) {
                     <a href={route("video.create", [video.id])} className="btn btn-sm btn-secondary">Edit</a>
                 )}
             </div>
-            <p className="small text-body-secondary">{timeAgo(video.created_at)}</p>
+            <p className="small text-body-secondary">
+                {timeAgo(video.created_at)}
+                {!video.isPublic && <span className="badge text-bg-secondary ms-2">Private</span>}
+            </p>
             <p className="text-break" style={{ whiteSpace: "pre-line" }}>{video.description}</p>
         </div>
     );

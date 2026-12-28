@@ -78,8 +78,11 @@ Removing the ACL prevents new streams.  It does not stop one that is in progress
 ## 3. Who Can Watch
 | Content | Who can watch |
 |---------|---------------|
-| Videos, including recordings of live streams | Everyone, after they are converted |
+| Public videos | Everyone, after they are converted |
+| Private videos | The owner |
 | Live streams | Users who are logged in |
+
+Recordings of live streams are private until the owner edits the video and makes it public.
 
 A link to a live stream works for 12 hours.  A user who logs out can use a link they already have until then.
 

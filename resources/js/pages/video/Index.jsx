@@ -34,6 +34,7 @@ function VideoCard({ deleting, onDelete, video }) {
                 </p>
                 {video.isLive && <span className="badge text-bg-dark me-1">Live stream</span>}
                 <span className={`badge text-bg-${status.color}`}>{status.label}</span>
+                {!video.isPublic && <span className="badge text-bg-secondary ms-1">Private</span>}
             </div>
             <div className="card-footer d-flex justify-content-between">
                 <a href={editUrl} className="btn btn-sm btn-secondary" aria-label={`Edit ${title}`}>

@@ -62,6 +62,7 @@ class Video extends Model {
     public ?string $description = null;
     public int $height = 0;
     public int $id;
+    public int $is_public = 1;
     public ?string $length = null;
     public ?string $name = null;
     public string $source = self::UPLOAD;
@@ -140,6 +141,8 @@ class Video extends Model {
 
         $video = new self();
         $video->source = self::LIVE;
+        // Only members could watch, so the owner decides if everyone can.
+        $video->is_public = 0;
         $video->user_id = $stream->user_id;
         $video->name = $baseName . '.mp4';
         $video->url = $path . $video->name;
@@ -185,14 +188,14 @@ class Video extends Model {
     }
 
     /**
-     * Conditions for videos that anyone can watch, which are those that have been 
-     * converted.
+     * Conditions for videos that anyone can watch, which are those that are public 
+     * and have been converted.
      *
      * @return array Conditions and values for find.
      */
     public static function watchable(): array {
         return [
-            'conditions' => 'id IN (SELECT video_id FROM video_conversion WHERE status = ?)',
+            'conditions' => 'is_public = 1 AND id IN (SELECT video_id FROM video_conversion WHERE status = ?)',
             'bind' => [VideoConversion::COMPLETE]
         ];
     }

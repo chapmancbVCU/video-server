@@ -4,6 +4,7 @@ import {
     documentTitle,
     DisplayErrors,
     route,
+    Select,
     SubmitTag,
     Text,
     TextArea
@@ -37,6 +38,14 @@ function Create({ conversion, errors, thumbnails, video }) {
                         name="description"
                         value={video.description || ""}
                         inputAttrs={{className: 'form-control input-sm', rows: '5'}}
+                        divAttrs={{ className: 'form-group mb-3' }}
+                    />
+                    <Select
+                        label="Who can watch"
+                        name="visibility"
+                        value={Number(video.is_public) === 1 ? "public" : "private"}
+                        options={{ public: "Public: everyone", private: "Private: only you" }}
+                        inputAttrs={{ className: 'form-select' }}
                         divAttrs={{ className: 'form-group mb-3' }}
                     />
 

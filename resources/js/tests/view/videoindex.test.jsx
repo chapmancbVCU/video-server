@@ -14,7 +14,7 @@ vi.mock("@chappy/components/Pagination", () => ({ default: () => null, Paginatio
 
 import Index from "@/pages/video/Index";
 
-const video = { id: 7, title: "Chad's demo", length: "01:40", created_at: "", thumbnail: "a.png", status: "complete" };
+const video = { id: 7, title: "Chad's demo", length: "01:40", created_at: "", thumbnail: "a.png", status: "complete", isPublic: true };
 const show = (videos) => render(<Index videos={videos} pagination={{}} />);
 
 describe("Video list", () => {
@@ -30,6 +30,12 @@ describe("Video list", () => {
         expect(screen.getByText("Ready")).toBeTruthy();
         expect(screen.getByText("Untitled video")).toBeTruthy();
         expect(screen.getByText("Not converted")).toBeTruthy();
+        expect(screen.queryByText("Private")).toBeNull();
+    });
+
+    it("labels private videos", () => {
+        show([{ ...video, isPublic: false }]);
+        expect(screen.getByText("Private")).toBeTruthy();
     });
 
     it("shows a message when there are no videos", () => {
