@@ -9,14 +9,14 @@ const POLL_INTERVAL = 5000;
  *
  * @property {boolean} hasKey True if the user has created a stream key.
  * @property {string} server The address of the server for streaming software.
- * @property {string|null} url The address of the current stream, or null if the 
- * user is not live.
+ * @property {object|null} stream The current stream, or null if the user is not 
+ * live.
  * @param {InputProps} param0
  * @returns {JSX.Element} The contents of the view.
  */
-function Index({ hasKey, server, url: initialUrl = null }) {
+function Index({ hasKey, server, stream: initialStream = null }) {
     documentTitle("Go Live");
-    const [url, setUrl] = useState(initialUrl);
+    const [stream, setStream] = useState(initialStream);
     const [key, setKey] = useState(null);
     const [exists, setExists] = useState(hasKey);
     const [busy, setBusy] = useState(false);
@@ -28,7 +28,11 @@ function Index({ hasKey, server, url: initialUrl = null }) {
         const timer = setInterval(async () => {
             try {
                 const data = await apiGet(route("stream.status"), { signal: controller.signal });
-                if ("url" in data) setUrl(data.url);
+                // The link is different each time, so keep the first one or the 
+                // preview would start over.
+                if ("stream" in data) {
+                    setStream((current) => (current?.id === data.stream?.id ? current : data.stream));
+                }
             } catch {
                 // Try again next time.
             }
@@ -67,14 +71,14 @@ function Index({ hasKey, server, url: initialUrl = null }) {
                 <div className="row g-4">
                     <div className="col-md-6">
                         <h2 className="h5">
-                            <span role="status" className={`badge me-2 text-bg-${url ? "danger" : "secondary"}`}>
-                                {url ? "Live" : "Offline"}
+                            <span role="status" className={`badge me-2 text-bg-${stream ? "danger" : "secondary"}`}>
+                                {stream ? "Live" : "Offline"}
                             </span>
                             Preview
                         </h2>
                         <div className="ratio ratio-16x9 bg-dark rounded">
-                            {url
-                                ? <HlsPlayer key={url} src={url} live />
+                            {stream
+                                ? <HlsPlayer key={stream.id} src={stream.url} live />
                                 : <p className="d-flex align-items-center justify-content-center text-white m-0">You are not streaming.</p>
                             }
                         </div>

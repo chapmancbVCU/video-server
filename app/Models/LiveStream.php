@@ -1,6 +1,7 @@
 <?php
 namespace App\Models;
 
+use App\Services\SignedUrl;
 use Core\Lib\Utilities\DateTime;
 use Core\Lib\Utilities\Env;
 use Core\Model;
@@ -11,6 +12,9 @@ use Core\Traits\HasTimestamps;
  */
 class LiveStream extends Model {
     use HasTimestamps;
+
+    /** Number of seconds that a link for watching works. */
+    private const int URL_LIFETIME = 43200;
 
     /** Seconds without a new segment before a stream is considered to be over. */
     private const int OFFLINE_AFTER = 30;
@@ -85,23 +89,43 @@ class LiveStream extends Model {
     }
 
     /**
+     * Finds every stream that is live with the newest first.
+     *
+     * @return array<int,self> The streams.
+     */
+    public static function findLive(): array {
+        $streams = static::find(['conditions' => 'ended_at IS NULL', 'order' => 'id DESC']);
+        return array_values(array_filter($streams, fn(self $stream) => $stream->isLive()));
+    }
+
+    /**
      * Determines if video is being received.  This uses the playlist since Nginx 
      * can't report that a stream ended if it is stopped.
      *
      * @return bool True if live, otherwise false.
      */
-    private function isLive(): bool {
+    public function isLive(): bool {
         $playlist = rtrim(Env::get('S3_BUCKET'), '/') . "/live/{$this->name}/index.m3u8";
         clearstatcache(true, $playlist);
         return is_file($playlist) && time() - filemtime($playlist) < self::OFFLINE_AFTER;
     }
 
     /**
-     * The address of the live video.
+     * Creates a link for watching the stream.  Only provide it to users who are 
+     * logged in.
      *
-     * @return string The URL.
+     * @return string|null The link, or null if VOD_SECRET is not set.
      */
-    public function playlistUrl(): string {
-        return "/live/{$this->name}/index.m3u8";
+    public function playbackUrl(): ?string {
+        return SignedUrl::create('live', $this->name, 'index.m3u8', self::URL_LIFETIME);
+    }
+
+    /**
+     * Information for the browser.
+     *
+     * @return array The id and a link for watching.
+     */
+    public function summary(): array {
+        return ['id' => $this->id, 'url' => $this->playbackUrl()];
     }
 }

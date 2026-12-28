@@ -185,6 +185,19 @@ class Video extends Model {
     }
 
     /**
+     * Conditions for videos that anyone can watch, which are those that have been 
+     * converted.
+     *
+     * @return array Conditions and values for find.
+     */
+    public static function watchable(): array {
+        return [
+            'conditions' => 'id IN (SELECT video_id FROM video_conversion WHERE status = ?)',
+            'bind' => [VideoConversion::COMPLETE]
+        ];
+    }
+
+    /**
      * Getter function for $allowedFileTypes array
      *
      * @return array $allowedFileTypes The array of allowed file types.

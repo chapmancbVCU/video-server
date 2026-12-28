@@ -1,70 +1,55 @@
-import React, { useState } from "react";
-import HlsPlayer from "@/components/HlsPlayer";
+import React from "react";
+import { documentTitle, route } from "@chappy/utils";
+import Pagination from "@chappy/components/Pagination";
+import VideoTile from "@/components/VideoTile";
 
 /**
- * Home page: HLS live stream test.
- * @property {object} user The currently logged in user.
- * @property {string} version The current version of the Chappy.php framework.
+ * Lists live streams for users who are logged in and videos for everyone.
+ *
+ * @property {boolean} isLoggedIn True if the user is logged in.
+ * @property {object} pagination Information for page links.
+ * @property {Array<object>} streams The current live streams.
+ * @property {Array<object>} videos The videos on this page.
  * @param {InputProps} param0
  * @returns {JSX.Element} The contents of Index view.
  */
-export default function Index({ user, version }) {
-    const name = user?.fname ?? "Guest";
-
-    const [streamName, setStreamName] = useState("test");
-    const [activeStream, setActiveStream] = useState("test");
-    const [status, setStatus] = useState("Idle");
-
-    // Same origin as the app, so no CORS needed for this page.
-    const src = `/live/${encodeURIComponent(activeStream)}/index.m3u8`;
-
-    const watch = (e) => {
-        e.preventDefault();
-        const trimmed = streamName.trim();
-        if (trimmed) setActiveStream(trimmed);
-    };
-
+export default function Index({ isLoggedIn, pagination, streams = [], videos }) {
+    documentTitle("Home");
     return (
         <div className="container my-4">
-            <div className="d-flex justify-content-between align-items-baseline mb-3">
-                <h1 className="h3 mb-0">Live stream test</h1>
-                <small className="text-muted">Hello, {name} · Chappy.php {version}</small>
-            </div>
+            <section className="mb-5" aria-labelledby="live-heading">
+                <h1 id="live-heading" className="h4">Live now</h1>
+                {!isLoggedIn && (
+                    <p><a href={route("auth.login")}>Log in</a> to watch live streams.</p>
+                )}
+                {isLoggedIn && streams.length === 0 && <p className="text-body-secondary">No one is live right now.</p>}
+                {streams.length > 0 && (
+                    <div className="d-flex flex-wrap gap-2">
+                        {streams.map((stream) => (
+                            <a key={stream.id} href={route("stream.watch", [stream.id])} className="btn btn-outline-danger">
+                                <span className="badge text-bg-danger me-2">Live</span>{stream.username}
+                            </a>
+                        ))}
+                    </div>
+                )}
+            </section>
 
-            <form className="row g-2 align-items-center mb-3" onSubmit={watch}>
-                <div className="col-auto">
-                    <label htmlFor="stream" className="col-form-label">Stream name</label>
-                </div>
-                <div className="col-auto">
-                    <input
-                        id="stream"
-                        className="form-control"
-                        value={streamName}
-                        onChange={(e) => setStreamName(e.target.value)}
-                    />
-                </div>
-                <div className="col-auto">
-                    <button className="btn btn-primary" type="submit">Watch</button>
-                </div>
-            </form>
-
-            <div className="ratio ratio-16x9 mb-2">
-                <HlsPlayer key={src} src={src} live onStatus={setStatus} />
-            </div>
-
-            <div className="d-flex justify-content-between small">
-                <span><strong>Status:</strong> {status}</span>
-                <code>{src}</code>
-            </div>
-
-            <hr className="my-4" />
-
-            <h2 className="h6">OBS settings</h2>
-            <ul className="small text-muted mb-0">
-                <li>Server: <code>rtmp://&lt;vm-ip&gt;/live</code></li>
-                <li>Stream key: the stream name above</li>
-                <li>Output → Keyframe Interval: <code>2</code></li>
-            </ul>
+            <section aria-labelledby="videos-heading">
+                <h1 id="videos-heading" className="h4">Videos</h1>
+                {videos.length === 0
+                    ? <p className="text-body-secondary">There are no videos yet.</p>
+                    : (
+                        <>
+                            <div className="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-4 mb-4">
+                                {videos.map((video) => (
+                                    <div className="col" key={video.id}><VideoTile video={video} /></div>
+                                ))}
+                            </div>
+                            <Pagination pagination={pagination} />
+                        </>
+                    )
+                }
+            </section>
         </div>
     );
 }

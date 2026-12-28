@@ -41,7 +41,7 @@ class StreamController extends Controller {
         $this->view->renderJsx('stream.Index', [
             'hasKey' => StreamKey::forUser($user->id) !== null,
             'server' => 'rtmp://' . parse_url(Env::get('APP_DOMAIN'), PHP_URL_HOST) . '/live',
-            'url' => LiveStream::currentFor($user->id)?->playlistUrl()
+            'stream' => LiveStream::currentFor($user->id)?->summary()
         ]);
     }
 
@@ -117,11 +117,32 @@ class StreamController extends Controller {
     }
 
     /**
-     * Responds with the address of the current stream.
+     * Responds with the current stream.
      *
      * @return void
      */
     public function statusAction(): void {
-        $this->jsonResponse(['url' => LiveStream::currentFor(AuthService::currentUser()->id)?->playlistUrl()]);
+        $this->jsonResponse(['stream' => LiveStream::currentFor(AuthService::currentUser()->id)?->summary()]);
+    }
+
+    /**
+     * Displays a live stream.  The ACL file only allows users who are logged in.
+     *
+     * @param int $stream_id The id of the stream.
+     * @return void
+     */
+    public function watchAction(int $stream_id): void {
+        $stream = LiveStream::findById($stream_id);
+        if(!AuthService::currentUser() || !$stream || !$stream->isLive()) {
+            flashMessage('info', 'That live stream has ended.');
+            redirect('home.index');
+            return;
+        }
+
+        $user = Users::findById($stream->user_id);
+        $this->view->renderJsx('stream.Watch', [
+            'url' => $stream->playbackUrl(),
+            'username' => $user ? $user->username : ''
+        ]);
     }
 }

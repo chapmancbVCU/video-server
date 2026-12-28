@@ -14,7 +14,7 @@ vi.mock("@/components/HlsPlayer", () => ({ default: ({ src }) => <div data-testi
 import Index from "@/pages/stream/Index";
 
 const wait = (ms) => act(() => vi.advanceTimersByTimeAsync(ms));
-const show = (hasKey = false) => render(<Index hasKey={hasKey} server="rtmp://example.test/live" url={null} />);
+const show = (hasKey = false) => render(<Index hasKey={hasKey} server="rtmp://example.test/live" stream={null} />);
 
 describe("Go live", () => {
     beforeEach(() => vi.useFakeTimers());
@@ -26,12 +26,16 @@ describe("Go live", () => {
     });
 
     it("shows the preview while the user is live", async () => {
-        apiGet.mockResolvedValueOnce({ url: "/live/a/index.m3u8" });
-        apiGet.mockResolvedValueOnce({ url: null });
+        apiGet.mockResolvedValueOnce({ stream: { id: 1, url: "/live/a/index.m3u8" } });
+        apiGet.mockResolvedValueOnce({ stream: { id: 1, url: "/live/b/index.m3u8" } });
+        apiGet.mockResolvedValueOnce({ stream: null });
         show();
         expect(screen.getByRole("status").textContent).toBe("Offline");
         await wait(5000);
         expect(screen.getByRole("status").textContent).toBe("Live");
+        expect(screen.getByTestId("player").textContent).toBe("/live/a/index.m3u8");
+        // A new link for the same stream must not restart the preview.
+        await wait(5000);
         expect(screen.getByTestId("player").textContent).toBe("/live/a/index.m3u8");
         await wait(5000);
         expect(screen.queryByTestId("player")).toBeNull();

@@ -233,6 +233,34 @@ class VideoController extends Controller {
     }
 
     /**
+     * Displays a video that has been converted.  Anyone can use this.
+     *
+     * @param int $video_id The id of the video.
+     * @return void
+     */
+    public function watchAction(int $video_id): void {
+        $video = Video::findById($video_id);
+        $conversion = $video ? VideoConversion::completeFor($video->id) : null;
+        if(!$conversion) {
+            flashMessage('info', 'That video is not available.');
+            redirect('home.index');
+            return;
+        }
+
+        // Only what the page needs since anyone can see it.
+        $this->view->renderJsx('video.Watch', [
+            'canEdit' => $this->ownedVideo($video->id) !== null,
+            'url' => $conversion->playbackUrl(),
+            'video' => [
+                'id' => $video->id,
+                'title' => $video->title,
+                'description' => $video->description,
+                'created_at' => $video->created_at
+            ]
+        ]);
+    }
+
+    /**
      * Finds a video for a request that changes it.  Responds with an error if the 
      * request is not valid or the video does not belong to the current user.
      *

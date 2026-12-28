@@ -2,6 +2,7 @@
 namespace App\Models;
 
 use App\Jobs\ConvertVideoToHls;
+use App\Services\SignedUrl;
 use Core\Lib\Queue\QueueManager;
 use Core\Lib\Utilities\DateTime;
 use Core\Lib\Utilities\Env;
@@ -113,6 +114,20 @@ class VideoConversion extends Model {
     }
 
     /**
+     * Finds the converted files for a video.
+     *
+     * @param int $videoId The id of the video.
+     * @return self|null The conversion, or null if the video can't be played yet.
+     */
+    public static function completeFor(int $videoId): ?self {
+        return static::findFirst([
+            'conditions' => 'video_id = ? AND status = ?',
+            'bind' => [$videoId, self::COMPLETE],
+            'order' => 'id DESC'
+        ]) ?: null;
+    }
+
+    /**
      * Marks the conversion as failed.
      *
      * @return bool False if it was cancelled.
@@ -152,13 +167,8 @@ class VideoConversion extends Model {
      * VOD_SECRET is not set.
      */
     public function playbackUrl(): ?string {
-        $secret = (string)Env::get('VOD_SECRET', '');
-        if($this->status !== self::COMPLETE || $secret === '') return null;
-
-        $expires = time() + self::URL_LIFETIME;
-        $hash = md5("{$expires}{$this->media} {$secret}", true);
-        $token = rtrim(strtr(base64_encode($hash), '+/', '-_'), '=');
-        return "/vod/{$token}/{$expires}/{$this->media}/master.m3u8";
+        if($this->status !== self::COMPLETE) return null;
+        return SignedUrl::create('vod', $this->media, 'master.m3u8', self::URL_LIFETIME);
     }
 
     /**

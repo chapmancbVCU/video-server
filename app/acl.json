@@ -4,7 +4,8 @@
         "Home" : ["*"],
         "Auth" : ["login", "register", "resetPassword"],
         "Restricted" : ["*"],
-        "Stream" : ["done", "publish", "recorded"]
+        "Stream" : ["done", "publish", "recorded"],
+        "Video" : ["watch"]
     },
     "LoggedIn" : {
         "denied" : {
@@ -12,6 +13,7 @@
         },
         "Auth" : ["logout"],
         "Profile" : ["*"],
+        "Stream" : ["watch"],
         "Video" : ["cancel", "conversion", "convert", "create", "delete", "index", "upload"]
     },
     "Admin" : {

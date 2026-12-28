@@ -51,13 +51,39 @@ rtmp {
 - Two applications are used because the live folder would otherwise be named after the private key.
 - Do not use HTTPS for these addresses.  If your site redirects HTTP to HTTPS, exclude `/stream/publish`, `/stream/done`, and `/stream/recorded`.
 
+Then replace the `location` for `/live/` in the configuration for your site.  Remove the old one, or anyone will be able to watch live streams:
+```nginx
+location ~ ^/live/(?<token>[\w-]+)/(?<expires>\d+)/(?<media>[\w-]+)/(?<file>[\w-]+\.(?:m3u8|ts))$ {
+    secure_link $token,$expires;
+    secure_link_md5 "$expires$media YOUR_SECRET";
+    if ($secure_link = "")  { return 403; }
+    if ($secure_link = "0") { return 410; }
+
+    alias /srv/media/live/$media/$file;
+    types {
+        application/vnd.apple.mpegurl m3u8;
+        video/mp2t ts;
+    }
+    add_header Cache-Control "no-cache";
+}
+```
+Use the value of `VOD_SECRET` from your `.env` file in place of `YOUR_SECRET`, the same as for `/vod/`.
+
 ## 2. Allow a User to Stream
 1. In the admin dashboard, create an ACL named `Streamer`.
 2. Edit the ACLs of the user and select `Streamer`.
 
 Removing the ACL prevents new streams.  It does not stop one that is in progress.
 
-## 3. Stream
+## 3. Who Can Watch
+| Content | Who can watch |
+|---------|---------------|
+| Videos, including recordings of live streams | Everyone, after they are converted |
+| Live streams | Users who are logged in |
+
+A link to a live stream works for 12 hours.  A user who logs out can use a link they already have until then.
+
+## 4. Stream
 1. Go to Videos, select Go live, and create a key.
 2. In OBS, set the service to Custom, and enter the server and key.
 3. Set the keyframe interval to 2 seconds.
