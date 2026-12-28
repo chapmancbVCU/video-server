@@ -12,6 +12,7 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
 use Throwable;
+use UnexpectedValueException;
 
 /**
  * Converts an uploaded video to HLS in several sizes.  The original is not 
@@ -153,21 +154,27 @@ class ConvertVideoToHls implements QueueableJobInterface {
     }
 
     /**
-     * Deletes a directory and everything in it.
+     * Deletes a directory and everything in it.  The web site and queue worker may 
+     * do this at the same time, so files that are already gone are ignored.
      *
      * @param string $directory The directory.
      * @return void
      */
-    private static function deleteDirectory(string $directory): void {
+    public static function deleteDirectory(string $directory): void {
         if(!is_dir($directory)) return;
-        $files = new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS),
-            RecursiveIteratorIterator::CHILD_FIRST
-        );
-        foreach($files as $file) {
-            $file->isDir() && !$file->isLink() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+        try {
+            $files = new RecursiveIteratorIterator(
+                new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS),
+                RecursiveIteratorIterator::CHILD_FIRST
+            );
+            foreach($files as $file) {
+                $path = $file->getPathname();
+                $file->isDir() && !$file->isLink() ? @rmdir($path) : @unlink($path);
+            }
+        } catch(UnexpectedValueException) {
+            // A directory was deleted while its files were being listed.
         }
-        rmdir($directory);
+        @rmdir($directory);
     }
 
     public function handle(): void {
@@ -197,7 +204,11 @@ class ConvertVideoToHls implements QueueableJobInterface {
             if(!rename($partial, $directory)) throw new RuntimeException("Unable to create {$directory}");
         } catch(Throwable $e) {
             self::deleteDirectory($partial);
-            $conversion->fail();
+            // Deleting a video while it is converted is not an error.
+            if(!$conversion->fail()) {
+                console_info("Conversion {$conversion->id} was cancelled.");
+                return;
+            }
             throw $e;
         }
 

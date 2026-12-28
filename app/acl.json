@@ -11,7 +11,7 @@
         },
         "Auth" : ["logout"],
         "Profile" : ["*"],
-        "Video" : ["cancel", "conversion", "convert", "create", "index", "upload"]
+        "Video" : ["cancel", "conversion", "convert", "create", "delete", "index", "upload"]
     },
     "Admin" : {
         "denied" : {},

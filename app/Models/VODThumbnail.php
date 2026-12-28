@@ -2,7 +2,6 @@
 namespace App\Models;
 
 use Console\Shell\Shell;
-use Core\Lib\Utilities\Env;
 use Core\Model;
 use Core\Traits\HasTimestamps;
 use FFMpeg\FFProbe;
@@ -67,6 +66,23 @@ class VODThumbnail extends Model {
             [$this->id, $this->video_id]
         );
         $this->active = 1;
+    }
+
+    /**
+     * Finds the active thumbnail for each video.
+     *
+     * @param array<int,int> $videoIds The ids of the videos.
+     * @return array<int,VODThumbnail> The thumbnails with the id of the video as 
+     * the key.
+     */
+    public static function activeForVideos(array $videoIds): array {
+        if($videoIds === []) return [];
+        $placeholders = implode(', ', array_fill(0, count($videoIds), '?'));
+        $thumbnails = VODThumbnail::find([
+            'conditions' => "active = 1 AND video_id IN ({$placeholders})",
+            'bind' => $videoIds
+        ]);
+        return array_column($thumbnails, null, 'video_id');
     }
 
     public function afterDelete(): void {
@@ -152,7 +168,7 @@ class VODThumbnail extends Model {
 
         $name = bin2hex(random_bytes(16)) . '.jpg';
         $url = dirname($video->url) . '/' . $name;
-        $path = self::fullPath($url);
+        $path = Video::fullPath($url);
 
         // Smaller images keep their size, and transparent areas become white.
         $side = self::MAX_SIDE;
@@ -191,20 +207,20 @@ class VODThumbnail extends Model {
         $thumbnail->activate();
 
         foreach($previous as $old) {
-            $old->delete();
-            if(is_file(self::fullPath($old->url))) unlink(self::fullPath($old->url));
+            $old->remove();
         }
         return $thumbnail;
     }
 
     /**
-     * Full path for a file in the media directory.
+     * Deletes the thumbnail and its file.
      *
-     * @param string $url The path from the url field.
-     * @return string The full path.
+     * @return void
      */
-    private static function fullPath(string $url): string {
-        return rtrim(Env::get('S3_BUCKET'), '/') . '/' . $url;
+    public function remove(): void {
+        $this->delete();
+        $path = Video::fullPath($this->url);
+        if(is_file($path)) unlink($path);
     }
 
     /**

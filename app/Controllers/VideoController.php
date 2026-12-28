@@ -6,6 +6,7 @@ use App\Models\VideoConversion;
 use App\Models\VODThumbnail;
 use Core\Lib\FileSystem\Uploads;
 use Core\Lib\Http\JsonResponse;
+use Core\Lib\Pagination\Pagination;
 use Core\Services\AuthService;
 
 /**
@@ -13,6 +14,9 @@ use Core\Services\AuthService;
  */
 class VideoController extends Controller {
     use JsonResponse;
+
+    /** Number of videos on each page of the list. */
+    private const int VIDEOS_PER_PAGE = 12;
 
     /**
      * Cancels the conversion of a video.
@@ -36,16 +40,8 @@ class VideoController extends Controller {
      * @return void
      */
     private function changeConversion(int $video_id, callable $operation): void {
-        if(!$this->request->isPost() || !$this->apiCsrfCheck()) {
-            $this->jsonError('Reload the page and try again.', 403);
-            return;
-        }
-        $video = $this->ownedVideo($video_id);
-        if(!$video) {
-            $this->jsonError('Video not found.', 404);
-            return;
-        }
-        $this->jsonResponse(['conversion' => $operation($video)?->summary()]);
+        $video = $this->videoForChange($video_id);
+        if($video) $this->jsonResponse(['conversion' => $operation($video)?->summary()]);
     }
 
     /**
@@ -83,6 +79,10 @@ class VideoController extends Controller {
         if($this->request->isPost()) {
             $this->request->csrfCheck();
             $video->assign($this->request->get(), Video::whiteList, Video::WHITELIST);
+            // The request encodes characters such as quotes.  React does this when 
+            // it displays them, so store the original text.
+            $video->title = html_entity_decode((string)$video->title, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $video->description = html_entity_decode((string)$video->description, ENT_QUOTES | ENT_HTML5, 'UTF-8');
             if($this->updateThumbnail($video) && $video->save()) {
                 redirect('video.create', [$video->id]);
             }
@@ -97,11 +97,49 @@ class VideoController extends Controller {
         $this->view->renderJsx('video.Create', $props);
     }
 
+    /**
+     * Permanently deletes a video and its files.
+     *
+     * @param int $video_id The id of the video.
+     * @return void
+     */
+    public function deleteAction(int $video_id): void {
+        $video = $this->videoForChange($video_id);
+        if(!$video) return;
+
+        if(!$video->remove()) {
+            $this->jsonError('The video could not be deleted.', 500);
+            return;
+        }
+        flashMessage('success', 'The video was deleted.');
+        $this->jsonResponse(['success' => true]);
+    }
+
+    /**
+     * Lists videos that belong to the current user with the newest first.
+     *
+     * @return void
+     */
     public function indexAction(): void {
         $user = AuthService::currentUser();
-        $videos = Video::findAllByUserId($user->id);
-        $props = ['videos' => $videos];
-        $this->view->renderJsx('video.Index', $props);
+        $owner = ['conditions' => 'user_id = ?', 'bind' => [$user->id]];
+        $pagination = Pagination::fromRequest($this->request, self::VIDEOS_PER_PAGE, Video::findTotal($owner));
+        $videos = Video::find($pagination->paginationParams($owner['conditions'], $owner['bind'], 'id DESC'));
+
+        $ids = array_column($videos, 'id');
+        $thumbnails = VODThumbnail::activeForVideos($ids);
+        $conversions = VideoConversion::latestForVideos($ids);
+        $this->view->renderJsx('video.Index', [
+            'pagination' => $pagination->toArray(),
+            'videos' => array_map(fn(Video $video) => [
+                'id' => $video->id,
+                'title' => $video->title,
+                'length' => $video->length,
+                'created_at' => $video->created_at,
+                'thumbnail' => ($thumbnails[$video->id] ?? null)?->url,
+                'status' => ($conversions[$video->id] ?? null)?->status
+            ], $videos)
+        ]);
     }
     
     /**
@@ -189,5 +227,22 @@ class VideoController extends Controller {
             'errors' => $video->getErrorMessages()
         ];
         $this->view->renderJsx('video.Upload', $props);
+    }
+
+    /**
+     * Finds a video for a request that changes it.  Responds with an error if the 
+     * request is not valid or the video does not belong to the current user.
+     *
+     * @param int $video_id The id of the video.
+     * @return Video|null The video, or null if an error was sent.
+     */
+    private function videoForChange(int $video_id): ?Video {
+        if(!$this->request->isPost() || !$this->apiCsrfCheck()) {
+            $this->jsonError('Reload the page and try again.', 403);
+            return null;
+        }
+        $video = $this->ownedVideo($video_id);
+        if(!$video) $this->jsonError('Video not found.', 404);
+        return $video;
     }
 }

@@ -162,6 +162,35 @@ class VideoConversion extends Model {
     }
 
     /**
+     * Finds the most recent conversion for each video.
+     *
+     * @param array<int,int> $videoIds The ids of the videos.
+     * @return array<int,self> The conversions with the id of the video as the key.
+     */
+    public static function latestForVideos(array $videoIds): array {
+        if($videoIds === []) return [];
+        $placeholders = implode(', ', array_fill(0, count($videoIds), '?'));
+        $conversions = static::find([
+            'conditions' => 'id IN (SELECT MAX(id) FROM ' . static::$_table 
+                . " WHERE video_id IN ({$placeholders}) GROUP BY video_id)",
+            'bind' => $videoIds
+        ]);
+        return array_column($conversions, null, 'video_id');
+    }
+
+    /**
+     * Deletes the conversion and its files.  A job that is running stops when it 
+     * finds that the record is gone.
+     *
+     * @return void
+     */
+    public function remove(): void {
+        $this->delete();
+        ConvertVideoToHls::deleteDirectory($this->directory());
+        ConvertVideoToHls::deleteDirectory($this->directory() . '.part');
+    }
+
+    /**
      * Converts a video unless it is already converted or being converted.
      *
      * @param Video $video The video.

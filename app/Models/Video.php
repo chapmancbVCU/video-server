@@ -2,6 +2,7 @@
 namespace App\Models;
 
 use Core\Lib\FileSystem\Uploads;
+use Core\Lib\Utilities\Env;
 use Core\Model;
 use FFMpeg\FFProbe;
 use FFMpeg\FFMpeg;
@@ -103,6 +104,16 @@ class Video extends Model {
     }
 
     /**
+     * Full path for a file in the media directory.
+     *
+     * @param string $url The path from the url field.
+     * @return string The full path.
+     */
+    public static function fullPath(string $url): string {
+        return rtrim(Env::get('S3_BUCKET'), '/') . '/' . $url;
+    }
+
+    /**
      * Getter function for $allowedFileTypes array
      *
      * @return array $allowedFileTypes The array of allowed file types.
@@ -119,6 +130,27 @@ class Video extends Model {
      */
     public static function getMaxAllowedFileSize(): int {
         return self::$maxAllowedFileSize;
+    }
+
+    /**
+     * Permanently deletes the video, its thumbnails, and its converted files.  
+     * Conversion is stopped if it is running.
+     *
+     * @return bool True if the video was deleted, otherwise false.
+     */
+    public function remove(): bool {
+        $conversions = VideoConversion::find(['conditions' => 'video_id = ?', 'bind' => [$this->id]]);
+        $thumbnails = VODThumbnail::findByVideoId($this->id);
+        if(!$this->delete()) return false;
+
+        foreach($conversions as $conversion) $conversion->remove();
+        foreach($thumbnails as $thumbnail) $thumbnail->remove();
+
+        // Only known files are deleted.  The directory stays if it has others.
+        $path = self::fullPath($this->url);
+        if(is_file($path)) unlink($path);
+        if(is_dir(dirname($path))) @rmdir(dirname($path));
+        return true;
     }
 
     /**
