@@ -15,7 +15,5 @@ class ScheduledTasks {
      */
     public static function define(Schedule $schedule): void {
         $schedule->command('db:backup --keep=7')->dailyAt('03:30');
-        $schedule->script('cleanup')->weekly()->withoutOverlapping();
-        $schedule->command('db:backup --keep=7')->dailyAt('03:30');
     }
 }
